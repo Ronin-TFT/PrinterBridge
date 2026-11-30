@@ -242,7 +242,7 @@ func TestCredentialRoutesAdminOnly(t *testing.T) {
 	}
 }
 
-// 需要本机 snmpsim 在 127.0.0.1:1161 加载 testdata/snmprec（见 README“没有真机也能开发”）。
+// 需要本机 snmpsim 在 127.0.0.1:1161 加载 testdata/snmprec（见 docs/development.md“没有真机也能测试”）。
 func TestPublicSNMPSerialProbe(t *testing.T) {
 	if os.Getenv("PB_SNMPSIM") != "1" {
 		t.Skip("设置 PB_SNMPSIM=1 并启动 snmpsim 后运行")

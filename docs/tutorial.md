@@ -182,7 +182,7 @@ sudo printerbridge cert info -config /etc/printerbridge/serve.yaml
 
 1. 点地址栏左边的“不安全”字样 → “证书无效”（或“证书详情”）；
 2. 找到“指纹”下的 **SHA-256** 一行（Chrome、Edge 在“常规”或“详细信息”页，Firefox 在“指纹”部分）；
-3. 和安装时显示的“浏览器 SHA-256 指纹”逐段对比（大小写、空格或冒号的差别可以忽略）。忘了可以在服务器上运行 `printerbridge cert info` 再查；
+3. 和安装时显示的“浏览器 SHA-256 指纹”逐段对比（大小写、空格或冒号的差别可以忽略）。忘了可以在服务器上再查一次（Linux：`sudo printerbridge cert info -config /etc/printerbridge/serve.yaml`；Windows：`.\printerbridge.exe cert info -config C:\ProgramData\PrinterBridge\serve.yaml`）；
 4. **完全一致**才点“高级”→“继续前往”。不一致或者找不到指纹，不要继续，也不要输入任何密码：改为在服务器本机上用浏览器打开 `https://127.0.0.1:8787` 完成首次设置（这个地址不经过网络，出现证书提示也可以直接继续），或者按下面的方法把证书导入到这台电脑后再访问。
 
 > 想以后不再看到这个提示？可以把 `tls/server.crt` 导入到各台电脑的“受信任的根证书颁发机构”中。在 Linux 上，这个文件在 `/etc/printerbridge/tls/`；在 Windows 上，在 `C:\ProgramData\PrinterBridge\tls\`。
@@ -241,7 +241,7 @@ sudo printerbridge cert info -config /etc/printerbridge/serve.yaml
 **操作：**
 
 1. 进入“凭据”页，点“添加凭据”，选择类型“SNMP v1/v2c community”或“SNMPv3 用户”，填好后保存；
-2. 在“绑定”里点“添加绑定”，选择这个凭据，并指定它用在哪些打印机上：某个品牌、某个网段，或全部打印机。
+2. 在“绑定”里点“添加绑定”，选择这个凭据，再选择它的范围：指定打印机、某个网段，或默认。只想用于某个品牌时，再填写品牌过滤。
 
 **应该看到：** 绑定后，下次轮询时打印机能读到完整数据。在凭据那一行点“测试”，可以立即验证。
 
@@ -312,7 +312,7 @@ sudo printerbridge cert info -config /etc/printerbridge/serve.yaml
 
 ### 4.3 让告警规则发到这个渠道
 
-**操作：** 进入“告警”页的“告警规则”，点“耗材余量不足”这一行的“编辑”，在“发送到”里勾选刚加的渠道，然后保存。“打印机离线”规则也照样设置一遍。
+**操作：** 进入“告警”页的“告警规则”，点“耗材余量不足”这一行的“编辑”，在“发送到”里勾选刚加的渠道，然后保存。“打印机无法连接”规则也照样设置一遍。
 
 **应该看到：** 规则那一行显示“发送到 1 个渠道”。
 
@@ -435,7 +435,7 @@ sudo sh scripts/install-linux.sh agent -server https://192.168.1.10:8787 -finger
 
 **操作：** 回到网页的“打印机”页，找到标着“**待批准**”的队列（地址显示为“客户端队列 …”），打开详情页，核对无误后点“批准”。
 
-**应该看到：** 队列参与轮询和告警，像网络打印机一样显示状态。
+**应该看到：** 队列通过客户端定时上报参与监控和告警，像网络打印机一样显示状态。
 
 > Windows 客户端一般只能读到缺纸、卡纸、脱机等状态，**读不到墨粉余量**，这是 Windows 打印系统本身的限制。Linux 客户端能否读到余量，取决于打印机驱动。
 
@@ -443,10 +443,32 @@ sudo sh scripts/install-linux.sh agent -server https://192.168.1.10:8787 -finger
 
 | 提示 | 处理 |
 |---|---|
-| `注册失败：… 服务器证书指纹不一致` | 指纹抄错了，或服务器换了证书私钥。在服务器上运行 `printerbridge cert info` 核对。 |
+| `注册失败：… 服务器证书指纹不一致` | 指纹抄错了，或服务器换了证书私钥。在服务器上用 `cert info` 核对（命令见 2.1）。 |
 | `注册失败：… connection refused` / `timeout` | 这台电脑访问不到服务器的 8787 端口，请检查防火墙。 |
 | 网页上一直看不到队列 | 查看客户端日志。Windows 在 `C:\ProgramData\PrinterBridge\logs\PrinterBridgeAgent\`；Linux 运行 `sudo journalctl -u printerbridge-agent`。 |
-| 服务自己停了，`service status` 显示需要重新注册 | 管理员在网页上吊销了这个客户端。重新生成注册码，运行 `agent enroll -force …` 后再启动服务。 |
+| 服务自己停了，`service status` 显示需要重新注册 | 管理员在网页上吊销了这个客户端。按 6.5 重新注册。 |
+
+### 6.5 重新注册
+
+服务器换了地址，或这个客户端被吊销时需要重新注册。先按 6.1 生成新的注册码，再在这台电脑上操作，提示时粘贴注册码。
+
+**Linux**（必须用服务账号注册，否则服务读不到密钥）：
+
+```bash
+sudo systemctl stop printerbridge-agent
+sudo -u printerbridge-agent printerbridge agent enroll -force -state-dir /var/lib/printerbridge-agent -server https://192.168.1.10:8787 -server-fingerprint sha256:3f2a…
+sudo systemctl start printerbridge-agent
+```
+
+**Windows（管理员 PowerShell）：**
+
+```powershell
+.\printerbridge.exe service stop -name PrinterBridgeAgent
+.\printerbridge.exe agent enroll -force -server https://192.168.1.10:8787 -server-fingerprint sha256:3f2a…
+.\printerbridge.exe service start -name PrinterBridgeAgent
+```
+
+**应该看到：** “注册成功”。重新注册会得到新的客户端 ID，原来的队列需要按 6.4 重新批准。
 
 ---
 
@@ -707,9 +729,11 @@ scrape_configs:
 
 **服务器换了 IP？**
 
-1. 运行 `printerbridge cert renew -hosts 新IP`；
+1. 续期证书：
+   - **Linux：** `sudo printerbridge cert renew -config /etc/printerbridge/serve.yaml -hosts 新IP`
+   - **Windows：** `.\printerbridge.exe cert renew -config C:\ProgramData\PrinterBridge\serve.yaml -hosts 新IP`
 2. 重启服务；
-3. 主机客户端需要修改服务器地址，目前只能重新注册：`agent enroll -force -server https://新IP:8787 …`。
+3. 主机客户端需要修改服务器地址，目前只能重新注册，见 6.5（服务器地址用新 IP）。
 
 **在哪里看日志？**
 

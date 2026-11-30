@@ -13,9 +13,13 @@
 
 ## 品牌是怎么识别的
 
-1. **企业号**（最可靠）：SNMP `sysObjectID` 形如 `1.3.6.1.4.1.11.2.3.9.1`，其中 `11` 是 IANA 分配给 HP 的企业号。
-2. **关键词**：在型号、厂商名、sysDescr、主机名里查找（不区分大小写）。匹配时文本两端会补空格，所以 `' hp '` 只匹配独立的单词 “HP”，不会误中 “Chopper”。
-3. 关键词同时命中多个品牌时，`priority` 大的优先。国产品牌设为 10，避免 OEM 机型被识别成代工厂的品牌。
+按顺序检查，先命中的生效：
+
+1. **优先关键词**：`priority` 大于 0 的规则，在型号、厂商名里查找关键词。贴牌机常沿用代工厂的企业号，所以型号里写明的品牌更可信。国产品牌设为 10。
+2. **企业号**：SNMP `sysObjectID` 形如 `1.3.6.1.4.1.11.2.3.9.1`，其中 `11` 是 IANA 分配给 HP 的企业号。
+3. **其余关键词**：所有规则，依次在型号、厂商名、描述、主机名里查找。靠前的文本先用；同一段文本命中多个品牌时，`priority` 大的优先。
+
+关键词不区分大小写。匹配时文本两端会补空格，所以 `' hp '` 只匹配独立的单词 “HP”，不会误中 “Chopper”。
 
 ## 字段说明
 
@@ -94,6 +98,8 @@ printerbridge profiles -profiles ./my-rules
 
 用户在自己单位里也可以这样做：把修正规则放在一个目录里，运行时加 `-profiles 目录`，或者设置环境变量 `PB_PROFILES`，不用等新版本发布。
 
+`PB_PROFILES` 只对命令行有效。网页服务要用 `serve -profiles /绝对路径`，或在配置文件里设置 `profiles_dir`。
+
 ## 提交规则的要求
 
 - 改动必须附上对应的 dump 文件（放进 `testdata/snmprec/`），并在 `internal/profile/profile_test.go` 里加断言
@@ -113,4 +119,4 @@ printerbridge profiles -profiles ./my-rules
 `required: true` 的字段取不到对应值的行会被跳过（例如用 `type` 的 `map` 只保留墨盒、跳过打印头）。
 
 只有管理网页上 SNMP、IPP 都没有给出余量的耗材才会被填入；已有余量不会被覆盖，对应关系有歧义时宁可保持未知。
-写好规则后，用 `printerbridge dump -ews <IP>` 检查提取结果（见主 README）。
+写好规则后，用 `printerbridge dump -ews <IP>` 检查提取结果（见 [CONTRIBUTING.md](../CONTRIBUTING.md#导出管理网页结构)）。

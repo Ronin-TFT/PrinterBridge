@@ -72,18 +72,18 @@ jobs:
           ver="$GITHUB_REF_NAME"
           name="printerbridge-${ver}-${GOOS}-${GOARCH}"
           ext=""; [ "$GOOS" = windows ] && ext=".exe"
-          mkdir -p "dist/$name/docs" "dist/$name/deploy"
+          mkdir -p "dist/$name/docs" "dist/$name/deploy" "dist/$name/profiles"
           go build -trimpath -ldflags "-s -w -X main.version=${ver}" -o "dist/$name/printerbridge${ext}" ./cmd/printerbridge
           cp README.md LICENSE CONTRIBUTING.md "dist/$name/"
-          cp docs/tutorial.md "dist/$name/docs/"
-          cp deploy/serve.example.yaml "dist/$name/deploy/"
+          cp docs/*.md "dist/$name/docs/"
+          cp profiles/README.md "dist/$name/profiles/"
+          cp deploy/serve.example.yaml deploy/windows.md "dist/$name/deploy/"
           if [ "$GOOS" = linux ]; then
             mkdir -p "dist/$name/scripts"
             cp deploy/printerbridge.service deploy/printerbridge-agent.service "dist/$name/deploy/"
             cp scripts/install-linux.sh "dist/$name/scripts/"
             chmod 755 "dist/$name/scripts/install-linux.sh"
           fi
-          if [ "$GOOS" = windows ]; then cp deploy/windows.md "dist/$name/deploy/"; fi
           # 本机能运行的平台：确认版本号已写入
           if [ "$GOOS" = linux ] && [ "$GOARCH" = amd64 ]; then
             test "$("dist/$name/printerbridge" version)" = "printerbridge ${ver}"

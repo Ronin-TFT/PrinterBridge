@@ -46,11 +46,13 @@ Windows 版只读取打印后台程序的状态（缺纸、卡纸、脱机等）
 
 ## 常用命令
 
+在程序所在目录（`C:\Program Files\PrinterBridge`）运行。
+
 | 操作 | 命令 |
 |---|---|
-| 查看状态 | `printerbridge service status -name PrinterBridge` |
-| 停止 / 启动 | `printerbridge service stop -name …` / `service start -name …` |
-| 升级 | 停止服务 → 替换 `printerbridge.exe` → 启动服务 |
-| 卸载 | `printerbridge service uninstall -name …`（保留配置和数据） |
+| 查看状态 | `.\printerbridge.exe service status -name PrinterBridge` |
+| 停止 / 启动 | `.\printerbridge.exe service stop -name …` / `.\printerbridge.exe service start -name …` |
+| 升级 | **先备份数据库**，按[教程 7.4](../docs/tutorial.md#74-升级)操作；直接替换程序后可能无法退回旧版本 |
+| 卸载 | `.\printerbridge.exe service uninstall -name …`（保留配置和数据） |
 
-客户端的密钥被吊销后，服务会正常停止且不再自动重启，`service status` 会显示原因；重新注册（`agent enroll -force …`）后再启动即可。
+客户端的密钥被吊销后，服务会正常停止且不再自动重启，`service status` 会显示原因；[重新注册](../docs/tutorial.md#65-重新注册)后再启动即可。
