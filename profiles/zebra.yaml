@@ -1,0 +1,11 @@
+# 斑马（Zebra）标签/条码打印机。标签机通常没有标准耗材表，只能看到在线状态和告警。
+id: zebra
+vendor: 'Zebra'
+vendor_zh: '斑马'
+match:
+  # 10642：Zebra Technologies；683：Extended Systems（ZebraNet 打印服务器沿用）
+  enterprise: ['10642', '683']
+  keywords: ['zebra', 'zebranet']
+verified: false
+tested_models: []
+notes: '标签机的碳带、标签余量不在 Printer-MIB 耗材表中，不显示耗材属于正常情况。'

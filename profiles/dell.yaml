@@ -1,0 +1,21 @@
+# 戴尔（Dell）品牌规则。尚未经过真机验证，欢迎提交 dump 数据完善。
+id: dell
+vendor: 'Dell'
+vendor_zh: '戴尔'
+match:
+  enterprise: ['674']
+  keywords: [' dell ']
+verified: false
+tested_models: []
+
+# 示例（按需取消注释）：
+# supplies:
+#   - match: '(?i)^Toner$'      # 正则，匹配打印机返回的原始耗材名
+#     rename: '黑色粉盒'
+#     color: black
+#     level_is_percent: true     # 余量本身就是百分比
+# alerts:
+#   - { match: '(?i)^Toner Low$', text: '墨粉不足' }
+# extra_oids:                    # 厂商私有 OID，标准 MIB 没有数据时使用
+#   serial: ''
+#   page_count: ''

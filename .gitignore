@@ -1,0 +1,12 @@
+/dist/
+/printerbridge
+/printerbridge.exe
+*.test
+*.out
+# dump 出来的数据先放在本地检查，确认脱敏后再手动放进 testdata/
+/*.snmprec
+/*.ipp.json
+.venv/
+
+# 公开数据集（许可证不同，不入库），用 scripts/fetch-datasets.sh 下载
+/testdata/external/

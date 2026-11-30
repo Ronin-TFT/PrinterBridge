@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PrinterBridge</title>
+<link rel="stylesheet" href="/assets/styles.css">
+<script type="module" src="/assets/app.js"></script>
+</head>
+<body>
+<header class="top" id="top" hidden>
+  <a class="brand" href="#/">PrinterBridge</a>
+  <nav id="nav">
+    <a href="#/">概览</a>
+    <a href="#/printers">打印机</a>
+    <a href="#/scans">扫描</a>
+    <a href="#/alerts">告警</a>
+    <a href="#/channels" data-admin>通知</a>
+    <a href="#/jobs">任务</a>
+    <a href="#/credentials" data-admin>凭据</a>
+    <a href="#/agents" data-admin>客户端</a>
+    <a href="#/settings" data-admin>设置</a>
+  </nav>
+  <span class="fresh small" id="fresh" aria-live="polite"></span>
+  <span class="who" id="who"></span>
+  <button class="link" id="logout" type="button">退出</button>
+</header>
+<main id="app"><p class="muted pad">正在加载…</p></main>
+<div id="toast" class="toast" hidden></div>
+</body>
+</html>

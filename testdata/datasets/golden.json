@@ -1,0 +1,1259 @@
+{
+  "brother": {
+    "is_printer": true,
+    "profile": "brother",
+    "model": "Brother MFC-L2710DW series",
+    "supplies": [
+      {
+        "name": "黑色粉盒",
+        "color": "black",
+        "type": "toner",
+        "percent": -1,
+        "note": "有余量"
+      },
+      {
+        "name": "硒鼓",
+        "type": "opc",
+        "percent": 95
+      }
+    ]
+  },
+  "brother_hl5370dw": {
+    "is_printer": true,
+    "profile": "brother",
+    "model": "Brother HL-5370DW series",
+    "page_count": 7792,
+    "supplies": [
+      {
+        "name": "黑色粉盒",
+        "color": "black",
+        "type": "toner",
+        "percent": -1,
+        "note": "未知"
+      },
+      {
+        "name": "黑色粉盒",
+        "color": "black",
+        "type": "toner",
+        "percent": -1,
+        "note": "有余量"
+      },
+      {
+        "name": "硒鼓",
+        "type": "opc",
+        "percent": 68
+      }
+    ]
+  },
+  "canonprinter_d1180": {
+    "is_printer": false,
+    "profile": "canon",
+    "model": "Canon D1180/MF6680 /P"
+  },
+  "canonprinter_ir-adv": {
+    "is_printer": false,
+    "profile": "canon",
+    "model": "Canon iR-ADV C5235 /P"
+  },
+  "canonprinter_lbp": {
+    "is_printer": true,
+    "profile": "canon",
+    "model": "Canon LBP6670",
+    "has_serial": true,
+    "supplies": [
+      {
+        "name": "Canon Cartridge 719/719H",
+        "percent": 70
+      }
+    ]
+  },
+  "canonprinter_mf": {
+    "is_printer": false,
+    "profile": "canon",
+    "model": "Canon MF"
+  },
+  "canonprinter_tm": {
+    "is_printer": true,
+    "profile": "canon",
+    "model": "Canon TM-5300",
+    "page_count": 21588,
+    "supplies": [
+      {
+        "name": "CANON 粗面黑墨盒",
+        "color": "black",
+        "type": "inkCartridge",
+        "percent": 80
+      },
+      {
+        "name": "CANON 黑色墨盒",
+        "color": "black",
+        "type": "inkCartridge",
+        "percent": 100
+      },
+      {
+        "name": "CANON 黄色墨盒",
+        "color": "yellow",
+        "type": "inkCartridge",
+        "percent": 60
+      },
+      {
+        "name": "CANON 品红墨盒",
+        "color": "magenta",
+        "type": "inkCartridge",
+        "percent": 80
+      },
+      {
+        "name": "CANON 青色墨盒",
+        "color": "cyan",
+        "type": "inkCartridge",
+        "percent": 70
+      },
+      {
+        "name": "CANON 废墨仓",
+        "type": "wasteInk",
+        "percent": 90
+      }
+    ]
+  },
+  "dell-laser": {
+    "is_printer": false,
+    "profile": "dell",
+    "model": "Dell B3460dn Laser Printer version NH5.CY.N543 kernel 3.0.0 All-N-1"
+  },
+  "dell-laser_color": {
+    "is_printer": false,
+    "profile": "dell",
+    "model": "Dell Color Laser"
+  },
+  "dell-laser_mfp": {
+    "is_printer": false,
+    "profile": "dell",
+    "model": "Dell MFP Laser 3115cn"
+  },
+  "dell-laser_s5830dn": {
+    "is_printer": true,
+    "profile": "dell",
+    "model": "Dell S5830dn 7XQ1R92 LW62.DN4.P636",
+    "has_serial": true,
+    "supplies": [
+      {
+        "name": "黑色墨粉",
+        "color": "black",
+        "type": "toner",
+        "percent": 49
+      },
+      {
+        "name": "成像单元",
+        "type": "opc",
+        "percent": 72
+      },
+      {
+        "name": "维护套件",
+        "type": "other",
+        "percent": 83
+      },
+      {
+        "name": "搓纸轮套件",
+        "type": "other",
+        "percent": 89
+      }
+    ]
+  },
+  "developprinter": {
+    "is_printer": false,
+    "profile": "konica-minolta",
+    "model": "Develop ineo  280"
+  },
+  "epson": {
+    "is_printer": true,
+    "profile": "epson",
+    "model": "EPSON WF-C5790BA",
+    "has_serial": true,
+    "supplies": [
+      {
+        "name": "黑色墨水包 T9441/T9451/T9461",
+        "color": "black",
+        "type": "ink",
+        "percent": 1
+      },
+      {
+        "name": "青色墨水包 T9442/T9452",
+        "color": "cyan",
+        "type": "ink",
+        "percent": 1
+      },
+      {
+        "name": "品红墨水包 T9443/T9453",
+        "color": "magenta",
+        "type": "ink",
+        "percent": 1
+      },
+      {
+        "name": "黄色墨水包 T9444/T9454",
+        "color": "yellow",
+        "type": "ink",
+        "percent": 1
+      }
+    ]
+  },
+  "fujifilmprinter_c7580": {
+    "is_printer": true,
+    "profile": "fujifilm",
+    "model": "FUJIFILM Apeos C7580",
+    "has_serial": true,
+    "supplies": [
+      {
+        "name": "黄色墨粉",
+        "color": "yellow",
+        "type": "toner",
+        "percent": 100
+      },
+      {
+        "name": "品红墨粉",
+        "color": "magenta",
+        "type": "toner",
+        "percent": 100
+      },
+      {
+        "name": "青色墨粉",
+        "color": "cyan",
+        "type": "toner",
+        "percent": 100
+      },
+      {
+        "name": "废粉盒",
+        "type": "wasteToner",
+        "percent": -1,
+        "note": "有余量"
+      },
+      {
+        "name": "黑色硒鼓",
+        "color": "black",
+        "type": "opc",
+        "percent": 99
+      },
+      {
+        "name": "黄色硒鼓",
+        "color": "yellow",
+        "type": "opc",
+        "percent": 100
+      },
+      {
+        "name": "品红硒鼓",
+        "color": "magenta",
+        "type": "opc",
+        "percent": 100
+      },
+      {
+        "name": "青色硒鼓",
+        "color": "cyan",
+        "type": "opc",
+        "percent": 100
+      },
+      {
+        "name": "黑色墨粉 1",
+        "color": "black",
+        "type": "toner",
+        "percent": 100
+      },
+      {
+        "name": "黑色墨粉 2",
+        "color": "black",
+        "type": "toner",
+        "percent": 90
+      }
+    ]
+  },
+  "fujifilmprinter_c810": {
+    "is_printer": true,
+    "profile": "fujifilm",
+    "model": "FUJIFILM ApeosPro C810",
+    "has_serial": true,
+    "supplies": [
+      {
+        "name": "黄色墨粉",
+        "color": "yellow",
+        "type": "toner",
+        "percent": 100
+      },
+      {
+        "name": "品红墨粉",
+        "color": "magenta",
+        "type": "toner",
+        "percent": 100
+      },
+      {
+        "name": "青色墨粉",
+        "color": "cyan",
+        "type": "toner",
+        "percent": 100
+      },
+      {
+        "name": "废粉盒",
+        "type": "wasteToner",
+        "percent": -1,
+        "note": "有余量"
+      },
+      {
+        "name": "黑色硒鼓",
+        "color": "black",
+        "type": "opc",
+        "percent": 99
+      },
+      {
+        "name": "黄色硒鼓",
+        "color": "yellow",
+        "type": "opc",
+        "percent": 99
+      },
+      {
+        "name": "品红硒鼓",
+        "color": "magenta",
+        "type": "opc",
+        "percent": 99
+      },
+      {
+        "name": "青色硒鼓",
+        "color": "cyan",
+        "type": "opc",
+        "percent": 99
+      },
+      {
+        "name": "黑色墨粉 1",
+        "color": "black",
+        "type": "toner",
+        "percent": 100
+      },
+      {
+        "name": "黑色墨粉 2",
+        "color": "black",
+        "type": "toner",
+        "percent": 90
+      }
+    ]
+  },
+  "hp-color-laser": {
+    "is_printer": true,
+    "profile": "hp",
+    "model": "HP Color LaserJet Pro M454dw",
+    "has_serial": true,
+    "page_count": 18342,
+    "status": "idle",
+    "alerts": [
+      "墨粉/墨水不足",
+      "青色耗材不足"
+    ],
+    "supplies": [
+      {
+        "name": "黑色粉盒 HP W2030A",
+        "color": "black",
+        "type": "toner",
+        "percent": 62
+      },
+      {
+        "name": "青色粉盒 HP W2031A",
+        "color": "cyan",
+        "type": "toner",
+        "percent": 8
+      },
+      {
+        "name": "品红粉盒 HP W2033A",
+        "color": "magenta",
+        "type": "toner",
+        "percent": 45
+      },
+      {
+        "name": "黄色粉盒 HP W2032A",
+        "color": "yellow",
+        "type": "toner",
+        "percent": -1,
+        "note": "有余量"
+      }
+    ]
+  },
+  "jetdirect": {
+    "is_printer": true,
+    "profile": "hp",
+    "model": "HP Color LaserJet M452nw",
+    "supplies": [
+      {
+        "name": "黑色 Cartridge HP CF410A",
+        "color": "black",
+        "percent": 54
+      },
+      {
+        "name": "青色 Cartridge HP CF411A",
+        "color": "cyan",
+        "percent": 44
+      },
+      {
+        "name": "品红 Cartridge HP CF413A This description is longer than 32",
+        "color": "magenta",
+        "percent": 76
+      },
+      {
+        "name": "黄色 Cartridge HP CF412A",
+        "color": "yellow",
+        "percent": 71
+      }
+    ]
+  },
+  "jetdirect_1": {
+    "is_printer": false,
+    "profile": "kyocera",
+    "model": "HP ETHERNET MULTI-ENVIRONMENT,ROM J.sp.00,JETDIRECT EX,JD28 EEPROM 5.58"
+  },
+  "jetdirect_2": {
+    "is_printer": false,
+    "profile": "hp"
+  },
+  "jetdirect_context": {
+    "is_printer": true,
+    "profile": "hp",
+    "model": "HP Color LaserJet M452nw",
+    "supplies": [
+      {
+        "name": "黑色 Cartridge HP CF410A",
+        "color": "black",
+        "percent": 54
+      },
+      {
+        "name": "青色 Cartridge HP CF411A",
+        "color": "cyan",
+        "percent": 44
+      },
+      {
+        "name": "品红 Cartridge HP CF413A This description is longer than 32",
+        "color": "magenta",
+        "percent": 76
+      },
+      {
+        "name": "黄色 Cartridge HP CF412A",
+        "color": "yellow",
+        "percent": 71
+      }
+    ]
+  },
+  "jetdirect_m130nw": {
+    "is_printer": true,
+    "profile": "hp",
+    "model": "HP LaserJet MFP M130nw",
+    "has_serial": true,
+    "page_count": 15232,
+    "supplies": [
+      {
+        "name": "黑色粉盒 HP CF217A",
+        "color": "black",
+        "type": "toner",
+        "percent": 28
+      },
+      {
+        "name": "成像鼓 HP CF219A",
+        "type": "opc",
+        "percent": 71
+      }
+    ]
+  },
+  "jetdirect_m252dw": {
+    "is_printer": true,
+    "profile": "hp",
+    "model": "HP Color LaserJet Pro M252dw",
+    "supplies": [
+      {
+        "name": "黑色粉盒 HP CF400X",
+        "color": "black",
+        "type": "toner",
+        "percent": 63
+      },
+      {
+        "name": "青色粉盒 HP CF401X",
+        "color": "cyan",
+        "type": "toner",
+        "percent": 63
+      },
+      {
+        "name": "品红粉盒 HP CF403X",
+        "color": "magenta",
+        "type": "toner",
+        "percent": 88
+      },
+      {
+        "name": "黄色粉盒 HP CF402X",
+        "color": "yellow",
+        "type": "toner",
+        "percent": 36
+      }
+    ]
+  },
+  "jetdirect_m480": {
+    "is_printer": true,
+    "profile": "hp",
+    "model": "HP Color LaserJet MFP M480",
+    "has_serial": true,
+    "page_count": 6298,
+    "supplies": [
+      {
+        "name": "黑色粉盒 HP 415A (W2030A)",
+        "type": "tonerCartridge",
+        "percent": 48
+      },
+      {
+        "name": "青色粉盒 HP 415A (W2031A)",
+        "color": "cyan",
+        "type": "tonerCartridge",
+        "percent": 6
+      },
+      {
+        "name": "品红粉盒 HP 415A (W2033A)",
+        "color": "magenta",
+        "type": "tonerCartridge",
+        "percent": 35
+      },
+      {
+        "name": "黄色粉盒 HP 415A (W2032A)",
+        "type": "tonerCartridge",
+        "percent": -1,
+        "note": "未知"
+      }
+    ]
+  },
+  "jetdirect_m880": {
+    "is_printer": true,
+    "profile": "hp",
+    "model": "HP Color LaserJet flow MFP M880",
+    "supplies": [
+      {
+        "name": "黑色粉盒 38 32 37 41 20 48 50 20 43 46 33 30 30 41 00",
+        "color": "black",
+        "type": "tonerCartridge",
+        "percent": 92
+      },
+      {
+        "name": "青色粉盒 8 32 37 41 20 48 50 20 43 46 33 30 31 41 00",
+        "color": "cyan",
+        "type": "tonerCartridge",
+        "percent": 16
+      },
+      {
+        "name": "品红 Cartridg 65 20 38 32 37 41 20 48 50 20 43 46 33 30 33 41 00",
+        "color": "magenta",
+        "type": "tonerCartridge",
+        "percent": 100
+      },
+      {
+        "name": "黄色粉盒 20 38 32 37 41 20 48 50 20 43 46 33 30 32 41 00",
+        "color": "yellow",
+        "type": "tonerCartridge",
+        "percent": 70
+      },
+      {
+        "name": "黑色硒鼓 828A 48 50 20 43 46 33 35 38 41 00",
+        "color": "black",
+        "type": "opc",
+        "percent": 53
+      },
+      {
+        "name": "青色硒鼓 828A H 50 20 43 46 33 35 39 41 00",
+        "color": "cyan",
+        "type": "opc",
+        "percent": 58
+      },
+      {
+        "name": "品红硒鼓 828 41 20 48 50 20 43 46 33 36 35 41 00",
+        "color": "magenta",
+        "type": "opc",
+        "percent": 58
+      },
+      {
+        "name": "黄色硒鼓 828A 20 48 50 20 43 46 33 36 34 41 00",
+        "color": "yellow",
+        "type": "opc",
+        "percent": 58
+      },
+      {
+        "name": "转印组件 HP 44 37 48 31 34 41 00",
+        "type": "transferUnit",
+        "percent": 89
+      },
+      {
+        "name": "定影器 HP 110 56 2D 43 31 4E 35 34 41 2C 20 32 32 30 56 2D 43 31 4E 35 38 41 00",
+        "type": "fuser",
+        "percent": 84
+      },
+      {
+        "name": "输稿器套件 4B 69 74 20 48 50 20 43 31 50 37 30 41 00",
+        "type": "other",
+        "percent": 99
+      },
+      {
+        "name": "Clean Rollers HP 20 4E 6F 6E 65 00",
+        "type": "other",
+        "percent": 97
+      },
+      {
+        "name": "订书钉 1 HP C80 39 31 41 00",
+        "type": "staples",
+        "percent": -1,
+        "note": "有余量"
+      },
+      {
+        "name": "订书钉 2 HP CC3 38 33 41 00",
+        "type": "staples",
+        "percent": -1,
+        "note": "有余量"
+      },
+      {
+        "name": "订书钉 3 HP CC3 38 33 41 00",
+        "type": "staples",
+        "percent": -1,
+        "note": "有余量"
+      }
+    ]
+  },
+  "konica": {
+    "is_printer": true,
+    "profile": "konica-minolta",
+    "model": "Generic 28C-1",
+    "supplies": [
+      {
+        "name": "青色墨粉",
+        "color": "cyan",
+        "percent": 29
+      },
+      {
+        "name": "品红墨粉",
+        "color": "magenta",
+        "percent": 31
+      },
+      {
+        "name": "黄色墨粉",
+        "color": "yellow",
+        "percent": 58
+      },
+      {
+        "name": "黑色墨粉",
+        "color": "black",
+        "percent": 83
+      },
+      {
+        "name": "青色硒鼓",
+        "color": "cyan",
+        "percent": 59
+      },
+      {
+        "name": "青色显影组件",
+        "color": "cyan",
+        "percent": 79
+      },
+      {
+        "name": "品红硒鼓",
+        "color": "magenta",
+        "percent": 97
+      },
+      {
+        "name": "品红显影组件",
+        "color": "magenta",
+        "percent": 78
+      },
+      {
+        "name": "黄色硒鼓",
+        "color": "yellow",
+        "percent": 59
+      },
+      {
+        "name": "黄色显影组件",
+        "color": "yellow",
+        "percent": 78
+      },
+      {
+        "name": "黑色硒鼓",
+        "color": "black",
+        "percent": 20
+      },
+      {
+        "name": "黑色显影组件",
+        "color": "black",
+        "percent": 71
+      },
+      {
+        "name": "废粉盒",
+        "percent": -1,
+        "note": "有余量"
+      },
+      {
+        "name": "定影器",
+        "percent": 68
+      },
+      {
+        "name": "转印组件",
+        "percent": 41
+      },
+      {
+        "name": "转印组件",
+        "percent": 45
+      },
+      {
+        "name": "臭氧过滤器",
+        "percent": 45
+      }
+    ]
+  },
+  "konica_2": {
+    "is_printer": true,
+    "profile": "konica-minolta",
+    "model": "Konica Minolta bizhub 25e",
+    "supplies": [
+      {
+        "name": "黑色墨粉",
+        "color": "black",
+        "type": "toner",
+        "percent": 8
+      },
+      {
+        "name": "硒鼓",
+        "type": "opc",
+        "percent": 99
+      },
+      {
+        "name": "定影器",
+        "type": "fuser",
+        "percent": 58
+      },
+      {
+        "name": "转印组件",
+        "type": "transferUnit",
+        "percent": 58
+      }
+    ]
+  },
+  "konica_c250i": {
+    "is_printer": true,
+    "profile": "konica-minolta",
+    "model": "KONICA MINOLTA bizhub C250i",
+    "has_serial": true,
+    "page_count": 33810,
+    "alerts": [
+      "需要维修"
+    ],
+    "supplies": [
+      {
+        "name": "青色墨粉",
+        "color": "cyan",
+        "type": "toner",
+        "percent": 76
+      },
+      {
+        "name": "品红墨粉",
+        "color": "magenta",
+        "type": "toner",
+        "percent": 78
+      },
+      {
+        "name": "黄色墨粉",
+        "color": "yellow",
+        "type": "toner",
+        "percent": 77
+      },
+      {
+        "name": "黑色墨粉",
+        "color": "black",
+        "type": "toner",
+        "percent": 86
+      },
+      {
+        "name": "废粉盒",
+        "type": "wasteToner",
+        "percent": -1,
+        "note": "有余量"
+      }
+    ]
+  },
+  "kyocera": {
+    "is_printer": false,
+    "profile": "kyocera",
+    "model": "KYOCERA Document Solutions Printing System"
+  },
+  "lexmarkprinter": {
+    "is_printer": false,
+    "profile": "lexmark",
+    "model": "Lexmark T640 version NS.NP.N219 kernel 2.6.6 All-N-1"
+  },
+  "okilan": {
+    "is_printer": false,
+    "profile": "oki",
+    "model": "OKI OkiLAN 8500e Rev.01.23 10/100BASE Ethernet PrintServer: Attached to MC342 Rev.02.70 : Copyright (c)2011 Oki Data Corporation. All rights reserved."
+  },
+  "pantum-mono": {
+    "is_printer": true,
+    "profile": "pantum",
+    "model": "Pantum P3301DN Series",
+    "page_count": 5021,
+    "status": "printing",
+    "supplies": [
+      {
+        "name": "黑色粉盒",
+        "color": "black",
+        "type": "toner",
+        "percent": -1,
+        "note": "有余量"
+      },
+      {
+        "name": "硒鼓",
+        "type": "opc",
+        "percent": 80
+      }
+    ]
+  },
+  "ricoh": {
+    "is_printer": false,
+    "profile": "ricoh",
+    "model": "RICOH MP 3053 1.09 / RICOH Network Printer C model / RICOH Network Scanner C model / RICOH Network Facsimile C model"
+  },
+  "ricoh_aficio": {
+    "is_printer": false,
+    "profile": "ricoh",
+    "model": "RICOH Aficio MP 201 1.04 / RICOH Network Printer C model / RICOH Network Scanner C model / RICOH Network Facsimile C model"
+  },
+  "ricoh_mpc2503": {
+    "is_printer": true,
+    "profile": "ricoh",
+    "model": "RICOH MP C2503 1.35 / RICOH Network Printer C model / RICOH Network Scanner C model / RICOH Network Facsimile C model",
+    "page_count": 580249,
+    "supplies": [
+      {
+        "name": "黑色碳粉",
+        "color": "black",
+        "type": "toner",
+        "percent": 80
+      },
+      {
+        "name": "廢棄碳粉",
+        "type": "wasteToner",
+        "percent": 100
+      },
+      {
+        "name": "青色碳粉",
+        "color": "cyan",
+        "type": "toner",
+        "percent": 30
+      },
+      {
+        "name": "洋紅色碳粉",
+        "type": "toner",
+        "percent": 30
+      },
+      {
+        "name": "黃色碳粉",
+        "type": "toner",
+        "percent": 20
+      }
+    ]
+  },
+  "ricoh_mpc3002": {
+    "is_printer": true,
+    "profile": "ricoh",
+    "model": "RICOH Aficio MP C3002",
+    "has_serial": true,
+    "page_count": 271871,
+    "supplies": [
+      {
+        "name": "黑色墨粉",
+        "color": "black",
+        "type": "toner",
+        "percent": 40
+      },
+      {
+        "name": "废粉盒",
+        "type": "wasteToner",
+        "percent": 100
+      },
+      {
+        "name": "青色墨粉",
+        "color": "cyan",
+        "type": "toner",
+        "percent": 20
+      },
+      {
+        "name": "品红墨粉",
+        "color": "magenta",
+        "type": "toner",
+        "percent": 50
+      },
+      {
+        "name": "黄色墨粉",
+        "color": "yellow",
+        "type": "toner",
+        "percent": 50
+      }
+    ]
+  },
+  "samsungprinter_c": {
+    "is_printer": false,
+    "profile": "samsung",
+    "model": "Samsung C"
+  },
+  "samsungprinter_clx": {
+    "is_printer": false,
+    "profile": "samsung",
+    "model": "Samsung CLX-3170 Series"
+  },
+  "samsungprinter_m4080fx": {
+    "is_printer": true,
+    "profile": "samsung",
+    "model": "Samsung M408x Series",
+    "page_count": 22934,
+    "alerts": [
+      "纸张不足"
+    ],
+    "supplies": [
+      {
+        "name": "黑色粉盒",
+        "color": "black",
+        "type": "toner",
+        "percent": 88
+      },
+      {
+        "name": "定影器",
+        "type": "fuser",
+        "percent": 74
+      },
+      {
+        "name": "转印组件",
+        "type": "other",
+        "percent": 84
+      },
+      {
+        "name": "输稿器搓纸轮",
+        "type": "other",
+        "percent": 95
+      },
+      {
+        "name": "手送纸盒搓纸轮",
+        "type": "other",
+        "percent": 99
+      },
+      {
+        "name": "纸盒1搓纸轮",
+        "type": "other",
+        "percent": 90
+      },
+      {
+        "name": "纸盒1分纸轮",
+        "type": "other",
+        "percent": 90
+      }
+    ]
+  },
+  "samsungprinter_ml": {
+    "is_printer": false,
+    "profile": "samsung",
+    "model": "Samsung ML-2850 Series OS 1.01.15.47 02-10-2010"
+  },
+  "samsungprinter_s": {
+    "is_printer": false,
+    "profile": "samsung",
+    "model": "Samsung S"
+  },
+  "samsungprinter_scx": {
+    "is_printer": false,
+    "profile": "samsung",
+    "model": "Samsung SCX"
+  },
+  "sharp": {
+    "is_printer": true,
+    "profile": "sharp",
+    "model": "SHARP MX-3570N",
+    "has_serial": true,
+    "page_count": 121104,
+    "alerts": [
+      "墨粉/墨水不足"
+    ],
+    "supplies": [
+      {
+        "name": "青色墨粉",
+        "color": "cyan",
+        "type": "toner",
+        "percent": 55
+      },
+      {
+        "name": "品红墨粉",
+        "color": "magenta",
+        "type": "toner",
+        "percent": 19
+      },
+      {
+        "name": "黄色墨粉",
+        "color": "yellow",
+        "type": "toner",
+        "percent": 40
+      },
+      {
+        "name": "黑色墨粉",
+        "color": "black",
+        "type": "toner",
+        "percent": 34
+      },
+      {
+        "name": "废粉盒",
+        "type": "wasteToner",
+        "percent": -1,
+        "note": "未知"
+      },
+      {
+        "name": "青色感光鼓",
+        "color": "cyan",
+        "type": "opc",
+        "percent": 81
+      },
+      {
+        "name": "品红感光鼓",
+        "color": "magenta",
+        "type": "opc",
+        "percent": 81
+      },
+      {
+        "name": "黄色感光鼓",
+        "color": "yellow",
+        "type": "opc",
+        "percent": 81
+      },
+      {
+        "name": "黑色感光鼓",
+        "color": "black",
+        "type": "opc",
+        "percent": 95
+      },
+      {
+        "name": "青色显影组件",
+        "color": "cyan",
+        "type": "developer",
+        "percent": 91
+      },
+      {
+        "name": "品红显影组件",
+        "color": "magenta",
+        "type": "developer",
+        "percent": 91
+      },
+      {
+        "name": "黄色显影组件",
+        "color": "yellow",
+        "type": "developer",
+        "percent": 91
+      },
+      {
+        "name": "黑色显影组件",
+        "color": "black",
+        "type": "developer",
+        "percent": 74
+      },
+      {
+        "name": "定影器",
+        "type": "fuser",
+        "percent": -1,
+        "note": "未知"
+      }
+    ]
+  },
+  "sharp_mx2614n": {
+    "is_printer": false,
+    "profile": "sharp",
+    "model": "SHARP MX-2614N"
+  },
+  "sharp_mx3140n": {
+    "is_printer": false,
+    "profile": "sharp",
+    "model": "SHARP MX-3140N"
+  },
+  "sharp_mxc301w": {
+    "is_printer": false,
+    "profile": "sharp",
+    "model": "SHARP MX-C301W"
+  },
+  "sharp_mxm266nv": {
+    "is_printer": true,
+    "profile": "sharp",
+    "model": "SHARP MX-M266NV",
+    "has_serial": true,
+    "page_count": 90474,
+    "supplies": [
+      {
+        "name": "黑色墨粉",
+        "color": "black",
+        "type": "toner",
+        "percent": 75
+      },
+      {
+        "name": "废粉盒",
+        "type": "wasteToner",
+        "percent": -1,
+        "note": "未知"
+      },
+      {
+        "name": "黑色感光鼓",
+        "color": "black",
+        "type": "opc",
+        "percent": -1,
+        "note": "未知"
+      },
+      {
+        "name": "黑色显影组件",
+        "color": "black",
+        "type": "developer",
+        "percent": -1,
+        "note": "未知"
+      },
+      {
+        "name": "定影器",
+        "type": "fuser",
+        "percent": -1,
+        "note": "未知"
+      }
+    ]
+  },
+  "toshiba-tec_estudio2505": {
+    "is_printer": false,
+    "profile": "toshiba",
+    "model": "TOSHIBA e-STUDIO2505AC"
+  },
+  "toshiba-tec_estudio305": {
+    "is_printer": false,
+    "profile": "toshiba",
+    "model": "TOSHIBA e-STUDIO305CS version NH63.GM.N639 kernel 3.0.0 All-N-1"
+  },
+  "toshiba-tec_ev4": {
+    "is_printer": false,
+    "profile": "toshiba",
+    "model": "TOSHIBA TEC B-EV4"
+  },
+  "toshiba-tec_fv4": {
+    "is_printer": false,
+    "profile": "toshiba",
+    "model": "TOSHIBA TEC B-FV4"
+  },
+  "toshiba-tec_sx5t": {
+    "is_printer": false,
+    "profile": "toshiba",
+    "model": "TOSHIBA TEC B-SX5T"
+  },
+  "tsc": {
+    "is_printer": false,
+    "profile": "tsc",
+    "model": "TTP244CE Version: 7.02 EZD"
+  },
+  "utax": {
+    "is_printer": true,
+    "profile": "kyocera",
+    "model": "P-4532DN",
+    "page_count": 427,
+    "supplies": [
+      {
+        "name": "PK-3010S",
+        "type": "toner",
+        "percent": 89
+      },
+      {
+        "name": "废粉盒",
+        "type": "wasteToner",
+        "percent": -1,
+        "note": "有余量"
+      }
+    ]
+  },
+  "xerox": {
+    "is_printer": true,
+    "profile": "xerox",
+    "model": "Xerox AltaLink C8045",
+    "supplies": [
+      {
+        "name": "黑色墨粉 006R01509",
+        "color": "black",
+        "percent": 20
+      },
+      {
+        "name": "青色墨粉 006R01512",
+        "color": "cyan",
+        "percent": 66
+      },
+      {
+        "name": "品红墨粉 006R01511",
+        "color": "magenta",
+        "percent": 72
+      },
+      {
+        "name": "黄色墨粉 006R01510",
+        "color": "yellow",
+        "percent": 60
+      },
+      {
+        "name": "硒鼓 (R1) 013R00662",
+        "percent": 50
+      },
+      {
+        "name": "硒鼓 (R2) 013R00662",
+        "percent": 92
+      },
+      {
+        "name": "硒鼓 (R3) 013R00662",
+        "percent": 93
+      },
+      {
+        "name": "硒鼓 (R4) 013R00662",
+        "percent": 93
+      },
+      {
+        "name": "定影器",
+        "percent": 90
+      },
+      {
+        "name": "废粉盒 008R13061",
+        "percent": 5
+      },
+      {
+        "name": "转印清洁器 001R00613",
+        "percent": 65
+      },
+      {
+        "name": "二次转印辊 008R13064",
+        "percent": 86
+      }
+    ]
+  },
+  "xerox_apeosport": {
+    "is_printer": true,
+    "profile": "fujifilm",
+    "model": "FUJI XEROX ApeosPort-VI C4471",
+    "has_serial": true
+  },
+  "xerox_color": {
+    "is_printer": false,
+    "profile": "xerox",
+    "model": "Xerox Color 570"
+  },
+  "xerox_docuprint": {
+    "is_printer": false,
+    "profile": "fujifilm",
+    "model": "FUJI XEROX DocuPrint CM305 df"
+  },
+  "xerox_phaser": {
+    "is_printer": false,
+    "profile": "xerox",
+    "model": "Xerox Phaser 4600"
+  },
+  "xerox_workcentre": {
+    "is_printer": false,
+    "profile": "xerox",
+    "model": "Xerox WorkCentre 6605DN"
+  },
+  "zebra": {
+    "is_printer": false,
+    "profile": "zebra",
+    "model": "ZebraNet Wired PS",
+    "status": "idle"
+  },
+  "zebra_1": {
+    "is_printer": false,
+    "profile": "zebra",
+    "model": "Zebra Wired"
+  }
+}

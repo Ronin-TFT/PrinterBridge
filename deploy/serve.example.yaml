@@ -1,0 +1,41 @@
+# PrinterBridge 网页界面配置示例：printerbridge serve -config serve.yaml
+# 一般不用手写：printerbridge init 会生成带 HTTPS 证书的配置。
+# 界面里能改的设置（SNMP 凭据、轮询间隔、告警、通知、维护时段）保存在数据库中，不在这里。
+version: 1
+
+server:
+  # 默认只允许本机访问。要让局域网其他电脑访问，改成 0.0.0.0:8787，
+  # 并配置 HTTPS 证书；没有证书时必须显式打开 allow_insecure_http（密码可能被截获）。
+  listen: 127.0.0.1:8787
+  tls_cert: ""
+  tls_key: ""
+  allow_insecure_http: false
+
+storage:
+  data_dir: /var/lib/printerbridge
+  # 主密钥用于加密 community、Webhook 地址等。请和数据库分开备份；丢失后加密的设置无法恢复。
+  key_file: /etc/printerbridge/master.key
+
+# 额外的品牌规则目录（可选）
+profiles_dir: ""
+
+# 打印机经过端口映射时才需要修改
+snmp_port: 161
+ipp_port: 631
+
+network:
+  # 除私有网段和扫描网段外，还允许访问的网段（打印机使用公网地址时需要）
+  allowed_networks: []
+  # - 202.112.0.0/16
+
+# 主机客户端（printerbridge agent）：只在服务器配置了 HTTPS 证书时启用
+agent:
+  report_interval: 1m      # 客户端上报间隔（30s-1h）
+
+limits:
+  poll_workers: 4          # 同时轮询的打印机数
+  scan_workers: 32         # 扫描时的并发探测数
+  scan_max_inflight: 64
+  scan_collect_workers: 4
+  device_timeout: 30s      # 单台打印机采集时限
+  scan_timeout: 15m        # 单次扫描时限

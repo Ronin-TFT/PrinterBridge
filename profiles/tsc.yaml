@@ -1,0 +1,11 @@
+# TSC（台半）标签/条码打印机。
+id: tsc
+vendor: 'TSC'
+vendor_zh: 'TSC'
+match:
+  # 已知固件的 sysObjectID 企业号不可靠（如 51966），只用关键词识别
+  enterprise: []
+  keywords: [' tsc ', 'tsc auto id', ' ttp-', ' ttp2', ' ttp3', ' tdp-', ' tx200', ' tx300', ' te200', ' te210', ' te300', ' te310']
+verified: false
+tested_models: []
+notes: '标签机通常没有标准耗材表，只能看到在线状态和告警。'

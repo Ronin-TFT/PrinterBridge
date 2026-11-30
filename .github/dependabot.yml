@@ -1,0 +1,12 @@
+# 每周检查 GitHub Actions 和 Go 依赖的新版本（含安全更新）。
+# 工作流中的 Action 固定为提交 SHA，Dependabot 会同时更新 SHA 和后面的版本注释。
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly

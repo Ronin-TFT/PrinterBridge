@@ -1,0 +1,86 @@
+# 通用规则：对所有打印机生效，把常见的英文耗材名称和告警翻译成中文。
+# 规则按顺序执行，多词短语要放在单词前面。
+id: common
+kind: common
+
+translate:
+  # ---- 耗材部件（先长后短）----
+  - { match: '(?i)\bwaste\s+toner(\s+(box|container|bottle|cartridge|unit))?\b', text: '废粉盒' }
+  - { match: '(?i)\bwaste\s+ink(\s+(pad|tank|box|container))?\b', text: '废墨仓' }
+  - { match: '(?i)\bmaintenance\s+(box|cartridge|tank)\b', text: '维护箱' }
+  - { match: '(?i)\bmaintenance\s+kit\b', text: '维护套件' }
+  - { match: '(?i)\bimaging\s+unit\b', text: '成像单元' }
+  - { match: '(?i)\bimaging\s+drum\b', text: '成像鼓' }
+  - { match: '(?i)\bphotoconduct(or|ive)(\s+(unit|drum))?\b', text: '感光鼓' }
+  - { match: '(?i)\bdrum(\s+(unit|cartridge|kit))?\b', text: '硒鼓' }
+  - { match: '(?i)\b(fuser|fusing)(\s+(unit|kit|assembly))?\b', text: '定影器' }
+  - { match: '(?i)\bsecond\s+bias\s+transfer\s+roll(er)?\b', text: '二次转印辊' }
+  - { match: '(?i)\btransfer\s+(belt\s+)?cleaner\b', text: '转印清洁器' }
+  - { match: '(?i)\b((image|intermediate)\s+)?transfer\s+(belt|unit|roller|roll|kit)(\s+(unit|kit))?\b', text: '转印组件' }
+  - { match: '(?i)\bdeveloper(\s+(unit|cartridge))?\b', text: '显影组件' }
+  - { match: '(?i)\bozone\s+filter\b', text: '臭氧过滤器' }
+  - { match: '(?i)\bdocument\s+feeder(\s+kit)?\b', text: '输稿器套件' }
+  - { match: '(?i)\b(staples?|stapler)(\s+cartridge)?\b', text: '订书钉' }
+  - { match: '(?i)\badf\s+(pick-?up\s+|feed\s+)?roller(\s+kit)?\b', text: '输稿器搓纸轮' }
+  - { match: '(?i)\b(mp|bypass|multi-?purpose(\s+tray)?)\s+(feed\s+)?roller\b', text: '手送纸盒搓纸轮' }
+  - { match: '(?i)\btray\s*(\d+)\s+(feed\s+|pick-?up\s+)?roller\b', text: '纸盒${1}搓纸轮' }
+  - { match: '(?i)\b(pick-?up|feed)\s+roller(\s+kit)?\b', text: '搓纸轮' }
+  - { match: '(?i)\b(retard|separation)\s+roller(\s+(kit|life))?\b', text: '分纸轮' }
+  - { match: '(?i)\btray\s*(\d+)\s+(分纸轮|搓纸轮)', text: '纸盒${1}${2}' }
+  - { match: '(?i)\broller\s+kit\b', text: '搓纸轮套件' }
+  - { match: '(?i)\btoner\s+(cartridge|bottle|container)\b', text: '粉盒' }
+  - { match: '(?i)\bink\s+(supply\s+unit|pack|bag)\b', text: '墨水包' }
+  - { match: '(?i)\bink\s+(cartridge|tank|bottle)\b', text: '墨盒' }
+  # “Cartridge” 在激光机上是粉盒/硒鼓，在喷墨机上是墨盒，按耗材类型区分
+  - { match: '(?i)\b((print\s+)?cartridge|patrone|cartouche|cartucho)\b', text: '粉盒', types: [toner, tonerCartridge] }
+  - { match: '(?i)\b((print\s+)?cartridge|patrone|cartouche|cartucho)\b', text: '墨盒', types: [ink, inkCartridge] }
+  - { match: '(?i)\btoner\b', text: '墨粉' }
+  - { match: '(?i)\bink\b', text: '墨水' }
+  # ---- 颜色（先长后短）----
+  - { match: '(?i)\bphoto\s*black\b', text: '照片黑' }
+  - { match: '(?i)\bmatte\s*black\b', text: '粗面黑' }
+  - { match: '(?i)\blight\s*cyan\b', text: '淡青色' }
+  - { match: '(?i)\blight\s*magenta\b', text: '淡品红' }
+  - { match: '(?i)\bblack\b', text: '黑色' }
+  - { match: '(?i)\bcyan\b', text: '青色' }
+  - { match: '(?i)\bmagenta\b', text: '品红' }
+  - { match: '(?i)\byellow\b', text: '黄色' }
+  - { match: '(?i)\bgr[ae]y\b', text: '灰色' }
+  # 德语、法语、西班牙语、意大利语界面的颜色名
+  - { match: '(?i)\b(schwarz|noir|negro|nero)\b', text: '黑色' }
+  - { match: '(?i)\b(gelb|jaune|amarillo|giallo)\b', text: '黄色' }
+  - { match: '(?i)\btri-?colou?r\b', text: '三色' }
+  - { match: '(?i)\bcolou?r\b', text: '彩色' }
+  # 德语等语序（“Patrone Schwarz”）翻译后为“粉盒黑色”，调整为“黑色粉盒”
+  - { match: '(粉盒|墨盒|墨粉|墨水)\s*(黑色|青色|品红|黄色|照片黑|粗面黑|淡青色|淡品红|灰色)', text: '${2}${1}' }
+  # 柯尼卡美能达等写法 “Toner (Cyan)” → “墨粉 (青色)” → “青色墨粉”
+  - { match: '(粉盒|墨盒|墨粉|墨水|显影组件|硒鼓|感光鼓)\s*[(（](黑色|青色|品红|黄色)[)）]', text: '${2}${1}' }
+
+alerts:
+  # ---- 整句（先具体后笼统）----
+  - { match: '(?i)\b(cartridge|toner|ink|supply|supplies)\s+(is\s+|are\s+)?very\s+low\b', text: '耗材极低' }
+  - { match: '(?i)\b(cartridge|toner|ink|supply|supplies)\s+(is\s+|are\s+)?low\b', text: '耗材不足' }
+  - { match: '(?i)\b(cartridge|toner|ink)\s+(is\s+)?(empty|out|depleted)\b', text: '耗材用尽' }
+  - { match: '(?i)\breplace\s+(the\s+)?(\w+\s+)?(cartridge|toner)\b', text: '请更换${2}耗材' }
+  - { match: '(?i)\bwaste\s+toner(\s+(box|container))?\s+(is\s+)?(almost|nearly)\s+full\b', text: '废粉盒将满' }
+  - { match: '(?i)\bwaste\s+toner(\s+(box|container))?\s+(is\s+)?full\b', text: '废粉盒已满' }
+  - { match: '(?i)\b(drum|imaging\s+unit)\s+(is\s+)?(near(ing)?|approaching)\s+end(\s+of\s+life)?\b', text: '硒鼓寿命将尽' }
+  - { match: '(?i)\b(drum|imaging\s+unit)\s+(is\s+)?(at\s+)?(end\s+of\s+life|life\s+(end|expired|over))\b', text: '硒鼓寿命已尽' }
+  - { match: '(?i)\b(paper|media)\s+jam(med)?\b', text: '卡纸' }
+  - { match: '(?i)^jam\b', text: '卡纸' }
+  - { match: '(?i)\btray\s*(\d+)\s+(is\s+)?empty\b', text: '纸盒${1} 缺纸' }
+  - { match: '(?i)\btray\s*(\d+)\s+(is\s+)?open\b', text: '纸盒${1} 打开' }
+  - { match: '(?i)\b((load|add)\s+paper|out\s+of\s+paper|paper\s+(out|empty))\b', text: '缺纸' }
+  - { match: '(?i)\b(cover|door)\s+(is\s+)?open\b', text: '机盖打开' }
+  - { match: '(?i)\b(service\s+(required|call)|call\s+for\s+service)\b', text: '需要维修' }
+  - { match: '(?i)\boffline\b', text: '脱机' }
+  # ---- 颜色 ----
+  - { match: '(?i)\bblack\b', text: '黑色' }
+  - { match: '(?i)\bcyan\b', text: '青色' }
+  - { match: '(?i)\bmagenta\b', text: '品红' }
+  - { match: '(?i)\byellow\b', text: '黄色' }
+
+# 这些“告警”其实是正常状态，不显示
+hide_alerts:
+  - '(?i)^\s*(ready|idle|online|sleep(\s+mode)?(\s+on)?|power\s*sav(e|ing)(\s+mode)?|energy\s+sav(e|ing)(\s+mode)?)\s*$'
+  - '(?i)^\s*(就绪|待机|睡眠|节能(模式)?)\s*$'

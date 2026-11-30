@@ -1,0 +1,28 @@
+# systemd 服务（麒麟、统信 UOS 等 Linux）
+# 推荐用安装脚本：sudo sh scripts/install-linux.sh server（会创建用户、目录、配置和证书）
+# 手动安装：
+#   sudo useradd --system --no-create-home printerbridge
+#   sudo install -m 755 printerbridge /usr/local/bin/
+#   sudo printerbridge init -config /etc/printerbridge/serve.yaml -data-dir /var/lib/printerbridge
+#   sudo chown -R printerbridge: /etc/printerbridge /var/lib/printerbridge
+#   sudo cp printerbridge.service /etc/systemd/system/ && sudo systemctl enable --now printerbridge
+#   sudo cat /var/lib/printerbridge/setup-token.txt   # 首次设置令牌（创建管理员后自动删除）
+[Unit]
+Description=PrinterBridge printer monitoring
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=printerbridge
+ExecStart=/usr/local/bin/printerbridge serve -config /etc/printerbridge/serve.yaml
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/printerbridge /etc/printerbridge
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

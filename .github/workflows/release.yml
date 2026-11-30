@@ -1,0 +1,141 @@
+# 发布：推送 v1.2.3 形式的标签后自动测试、打包六个平台，生成 SBOM、校验和与构建证明，并创建 GitHub Release。
+# 第三方 Action 固定到审核过的提交（注释中是对应版本），由 Dependabot 提出更新。
+#   git tag v0.5.0 && git push origin v0.5.0
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+      - name: 检查标签格式
+        run: |
+          echo "$GITHUB_REF_NAME" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$' \
+            || { echo "标签应为 v1.2.3 或 v1.2.3-rc.1 形式：$GITHUB_REF_NAME"; exit 1; }
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+      - run: go vet ./...
+      - run: GOOS=windows go vet ./... && GOOS=darwin go vet ./...
+      - run: go test -race ./...
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
+
+  test-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+      - run: go test ./cmd/... ./internal/agent/...
+
+  build:
+    needs: [test, test-windows]
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - { goos: linux, goarch: amd64 }    # 通用 x86（含兆芯、海光）
+          - { goos: linux, goarch: arm64 }    # 鲲鹏、飞腾
+          - { goos: linux, goarch: loong64 }  # 龙芯 3A5000/3A6000 等
+          - { goos: linux, goarch: mips64le } # 龙芯 3A4000 及更早
+          - { goos: windows, goarch: amd64 }
+          - { goos: darwin, goarch: arm64 }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+      - name: 编译并打包
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: "0"
+        run: |
+          set -eu
+          ver="$GITHUB_REF_NAME"
+          name="printerbridge-${ver}-${GOOS}-${GOARCH}"
+          ext=""; [ "$GOOS" = windows ] && ext=".exe"
+          mkdir -p "dist/$name/docs" "dist/$name/deploy"
+          go build -trimpath -ldflags "-s -w -X main.version=${ver}" -o "dist/$name/printerbridge${ext}" ./cmd/printerbridge
+          cp README.md LICENSE CONTRIBUTING.md "dist/$name/"
+          cp docs/tutorial.md "dist/$name/docs/"
+          cp deploy/serve.example.yaml "dist/$name/deploy/"
+          if [ "$GOOS" = linux ]; then
+            mkdir -p "dist/$name/scripts"
+            cp deploy/printerbridge.service deploy/printerbridge-agent.service "dist/$name/deploy/"
+            cp scripts/install-linux.sh "dist/$name/scripts/"
+            chmod 755 "dist/$name/scripts/install-linux.sh"
+          fi
+          if [ "$GOOS" = windows ]; then cp deploy/windows.md "dist/$name/deploy/"; fi
+          # 本机能运行的平台：确认版本号已写入
+          if [ "$GOOS" = linux ] && [ "$GOARCH" = amd64 ]; then
+            test "$("dist/$name/printerbridge" version)" = "printerbridge ${ver}"
+          fi
+          cd dist
+          if [ "$GOOS" = windows ]; then zip -qr "$name.zip" "$name"; else tar -czf "$name.tar.gz" "$name"; fi
+          rm -rf "$name"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: printerbridge-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write     # 创建 Release
+      id-token: write     # 构建证明（Sigstore 签名）
+      attestations: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: src
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: dist
+          merge-multiple: true
+      - name: 软件物料清单（SBOM）
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          path: src
+          format: spdx-json
+          output-file: dist/printerbridge-${{ github.ref_name }}.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+      - name: 校验和
+        run: cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS
+      - name: 构建证明（可用 gh attestation verify 核对）
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/*.spdx.json
+            dist/SHA256SUMS
+      - name: 创建 Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          pre=""; case "$GITHUB_REF_NAME" in *-*) pre="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag $pre --title "PrinterBridge $GITHUB_REF_NAME" \
+            --notes "安装方法见压缩包里的 docs/tutorial.md。下载后请用 SHA256SUMS 核对文件，并可用 gh attestation verify <文件> --repo $GH_REPO 核对构建证明（见教程 7.6）。"

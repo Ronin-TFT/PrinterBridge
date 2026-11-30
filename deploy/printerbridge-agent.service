@@ -1,0 +1,30 @@
+# 主机客户端的 systemd 服务（连接 USB 打印机的 Linux 电脑，如麒麟、统信 UOS）
+# 推荐用安装脚本：sudo sh scripts/install-linux.sh agent -server https://服务器:8787 -fingerprint sha256:…
+# 手动安装：
+#   sudo useradd --system --no-create-home printerbridge-agent
+#   sudo install -m 755 printerbridge /usr/local/bin/
+#   sudo install -d -o printerbridge-agent -m 700 /var/lib/printerbridge-agent
+#   # 用服务账号注册，状态目录必须和下面 ExecStart 的一致（提示时粘贴网页“客户端”页生成的注册码）
+#   sudo -u printerbridge-agent printerbridge agent enroll -state-dir /var/lib/printerbridge-agent -server https://192.168.1.10:8787 -server-fingerprint sha256:…
+#   sudo cp printerbridge-agent.service /etc/systemd/system/ && sudo systemctl enable --now printerbridge-agent
+[Unit]
+Description=PrinterBridge host agent (local printer queues)
+After=network-online.target cups.service
+Wants=network-online.target
+
+[Service]
+User=printerbridge-agent
+ExecStart=/usr/local/bin/printerbridge agent run -state-dir /var/lib/printerbridge-agent
+Restart=on-failure
+RestartSec=30
+# 退出码 4：密钥已被吊销，需要重新注册，不再自动重启
+RestartPreventExitStatus=4
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/printerbridge-agent
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
