@@ -72,11 +72,12 @@ jobs:
           ver="$GITHUB_REF_NAME"
           name="printerbridge-${ver}-${GOOS}-${GOARCH}"
           ext=""; [ "$GOOS" = windows ] && ext=".exe"
-          mkdir -p "dist/$name/docs" "dist/$name/deploy" "dist/$name/profiles"
+          mkdir -p "dist/$name/docs" "dist/$name/deploy" "dist/$name/profiles" "dist/$name/testdata/devices"
           go build -trimpath -ldflags "-s -w -X main.version=${ver}" -o "dist/$name/printerbridge${ext}" ./cmd/printerbridge
           cp README.md LICENSE CONTRIBUTING.md "dist/$name/"
           cp docs/*.md "dist/$name/docs/"
           cp profiles/README.md "dist/$name/profiles/"
+          cp testdata/devices/README.md "dist/$name/testdata/devices/"
           cp deploy/serve.example.yaml deploy/windows.md "dist/$name/deploy/"
           if [ "$GOOS" = linux ]; then
             mkdir -p "dist/$name/scripts"

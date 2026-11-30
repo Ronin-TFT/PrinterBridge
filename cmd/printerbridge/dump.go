@@ -37,52 +37,16 @@ func cmdDump(ctx context.Context, args []string, stderr io.Writer) error {
 	}
 	ip := fs.Arg(0)
 
-	// 整个导出受总时限约束；dump 要遍历的数据比 get 多，未显式指定时默认放宽到 2 分钟
 	userCtx := ctx
-	limit := co.DeviceTimeout
-	if !flagSet(fs, "device-timeout") {
-		limit = 2 * time.Minute
-	}
+	limit := dumpLimit(fs, co)
 	if limit > 0 {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, limit)
 		defer cancel()
 	}
-	co.DeviceTimeout = limit
-	snmpCtx, cancelSNMP := collector.SNMPStage(ctx, *co)
-	v, types, snmpErr := snmp.Dump(snmpCtx, ip, co.SNMP)
-	snmpStageExpired := snmpCtx.Err() == context.DeadlineExceeded
-	cancelSNMP()
-	if snmpErr != nil && userCtx.Err() == nil {
-		switch {
-		case ctx.Err() == context.DeadlineExceeded:
-			snmpErr = fmt.Errorf("超过总时限 %s（可用 -device-timeout 调整）：%w", limit, snmpErr)
-		case snmpStageExpired:
-			snmpErr = fmt.Errorf("SNMP 阶段用完了分配的时间（总时限 %s 中为 IPP 预留了一部分，可用 -device-timeout 调大）：%w", limit, snmpErr)
-		}
-	}
-	if snmpErr != nil && len(v) == 0 {
-		fmt.Fprintln(stderr, "SNMP 导出失败：", snmpErr)
-	} else if snmpErr != nil {
-		fmt.Fprintln(stderr, "警告：SNMP 导出不完整：", snmpErr)
-	}
-	var err error
-
-	// IPP 属性也一并导出（JSON），便于分析不支持 SNMP 的机型
-	var ippAttrs ipp.Attributes
-	if !co.DisableIPP {
-		c := ipp.NewClient(co.IPPTimeout)
-		c.Port = co.IPPPort
-		ippAttrs, err = c.GetPrinterAttributes(ctx, ip)
-		if err != nil {
-			fmt.Fprintln(stderr, "IPP 读取失败：", err)
-		}
-	}
-	if len(v) == 0 && len(ippAttrs) == 0 {
-		if userCtx.Err() != nil {
-			return &exitError{code: exitInterrupted, msg: "已中断"}
-		}
-		return fmt.Errorf("SNMP 和 IPP 都没有读到数据")
+	v, types, ippAttrs, snmpErr, err := rawCollect(ctx, userCtx, ip, co, stderr)
+	if err != nil {
+		return err
 	}
 
 	var parsed *model.Printer
@@ -97,9 +61,11 @@ func cmdDump(ctx context.Context, args []string, stderr io.Writer) error {
 		base = safeFileName(displayName(parsed)) + ".snmprec"
 	}
 
+	// 两种来源的标识互相去除；要在改动原始数据之前收集
+	snmpIDs, ippIDs := snmp.Identifiers(v), ipp.Identifiers(ippAttrs)
 	if len(v) > 0 {
 		if !*noRedact {
-			n := snmp.Redact(v, types)
+			n := snmp.Redact(v, types, ippIDs)
 			fmt.Fprintf(stderr, "已脱敏 %d 项（序列号、主机名、位置、联系人，以及文本中的 IP、MAC、网址主机名）。\n", n)
 		}
 		f, err := os.Create(base)
@@ -118,7 +84,7 @@ func cmdDump(ctx context.Context, args []string, stderr io.Writer) error {
 	}
 	if len(ippAttrs) > 0 {
 		if !*noRedact {
-			ippAttrs = ipp.Redact(ippAttrs)
+			ippAttrs = ipp.Redact(ippAttrs, snmpIDs)
 		}
 		ippPath := strings.TrimSuffix(base, ".snmprec") + ".ipp.json"
 		b, _ := json.MarshalIndent(ippAttrs, "", "  ")
@@ -150,6 +116,53 @@ func cmdDump(ctx context.Context, args []string, stderr io.Writer) error {
 	}
 	fmt.Fprintln(stderr, "\n请检查文件内容后，提交到 https://github.com/Ronin-TFT/PrinterBridge/issues")
 	return nil
+}
+
+// dumpLimit 是整个导出的总时限：要遍历的数据比 get 多，未显式指定时默认放宽到 2 分钟。
+func dumpLimit(fs *flag.FlagSet, co *collector.Options) time.Duration {
+	if !flagSet(fs, "device-timeout") {
+		co.DeviceTimeout = 2 * time.Minute
+	}
+	return co.DeviceTimeout
+}
+
+// rawCollect 读取 SNMP 和 IPP 原始数据（未脱敏）。ctx 已带总时限，userCtx 用来区分用户中断。
+// SNMP 只读到一部分时返回 snmpErr；两者都没有数据时返回 err。
+func rawCollect(ctx, userCtx context.Context, ip string, co *collector.Options, stderr io.Writer) (v snmp.Vars, types snmp.Types, attrs ipp.Attributes, snmpErr, err error) {
+	snmpCtx, cancelSNMP := collector.SNMPStage(ctx, *co)
+	v, types, snmpErr = snmp.Dump(snmpCtx, ip, co.SNMP)
+	snmpStageExpired := snmpCtx.Err() == context.DeadlineExceeded
+	cancelSNMP()
+	if snmpErr != nil && userCtx.Err() == nil {
+		switch {
+		case ctx.Err() == context.DeadlineExceeded:
+			snmpErr = fmt.Errorf("超过总时限 %s（可用 -device-timeout 调整）：%w", co.DeviceTimeout, snmpErr)
+		case snmpStageExpired:
+			snmpErr = fmt.Errorf("SNMP 阶段用完了分配的时间（总时限 %s 中为 IPP 预留了一部分，可用 -device-timeout 调大）：%w", co.DeviceTimeout, snmpErr)
+		}
+	}
+	if snmpErr != nil && len(v) == 0 {
+		fmt.Fprintln(stderr, "SNMP 导出失败：", snmpErr)
+	} else if snmpErr != nil {
+		fmt.Fprintln(stderr, "警告：SNMP 导出不完整：", snmpErr)
+	}
+
+	// IPP 属性也一并导出，便于分析不支持 SNMP 的机型
+	if !co.DisableIPP {
+		c := ipp.NewClient(co.IPPTimeout)
+		c.Port = co.IPPPort
+		var ippErr error
+		if attrs, ippErr = c.GetPrinterAttributes(ctx, ip); ippErr != nil {
+			fmt.Fprintln(stderr, "IPP 读取失败：", ippErr)
+		}
+	}
+	if len(v) == 0 && len(attrs) == 0 {
+		if userCtx.Err() != nil {
+			return nil, nil, nil, nil, &exitError{code: exitInterrupted, msg: "已中断"}
+		}
+		return nil, nil, nil, nil, fmt.Errorf("SNMP 和 IPP 都没有读到数据")
+	}
+	return v, types, attrs, snmpErr, nil
 }
 
 func safeFileName(s string) string {

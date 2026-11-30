@@ -23,17 +23,13 @@ var dumpAllowlist = map[string]bool{
 var deviceIDKeep = map[string]bool{"MFG": true, "MANUFACTURER": true, "MDL": true, "MODEL": true, "CMD": true, "COMMAND SET": true, "CLS": true, "CLASS": true}
 
 // Redact 返回只包含白名单属性、且已去掉设备标识的副本。
-func Redact(a Attributes) Attributes {
+// extra 是从其他来源（如 SNMP）得知的标识，一并去掉。
+func Redact(a Attributes, extra ...redact.IDs) Attributes {
 	var sc redact.Scrubber
-	for _, k := range []string{"printer-name", "printer-location", "printer-info", "printer-serial-number", "printer-uuid", "printer-dns-sd-name"} {
-		for _, v := range a[k] {
-			sc.AddIdentifier(strings.TrimPrefix(v.Str, "urn:uuid:"))
-		}
-	}
-	for k, v := range parseDeviceID(a.String("printer-device-id")) {
-		if k == "SN" {
-			sc.AddIdentifier(v)
-		}
+	models := Models(a)
+	sc.AddIDs(Identifiers(a), models...)
+	for _, ids := range extra {
+		sc.AddIDs(ids, models...)
 	}
 
 	out := Attributes{}
@@ -45,25 +41,70 @@ func Redact(a Attributes) Attributes {
 		copy(cp, vals)
 		for i := range cp {
 			if name == "printer-device-id" {
-				cp[i].Str = filterDeviceID(cp[i].Str)
+				cp[i].Str = filterDeviceID(cp[i].Str, &sc)
+				continue
 			}
-			cp[i].Str = sc.Text(cp[i].Str)
+			if name == "printer-make-and-model" {
+				cp[i].Str = sc.ModelText(cp[i].Str)
+			} else {
+				cp[i].Str = sc.Text(cp[i].Str)
+			}
 		}
 		out[name] = cp
 	}
 	return out
 }
 
-func filterDeviceID(s string) string {
+func filterDeviceID(s string, sc *redact.Scrubber) string {
 	var keep []string
 	for _, part := range strings.Split(s, ";") {
-		k, _, ok := strings.Cut(part, ":")
+		k, val, ok := strings.Cut(part, ":")
 		if ok && deviceIDKeep[strings.ToUpper(strings.TrimSpace(k))] {
-			keep = append(keep, strings.TrimSpace(part))
+			// 逐项脱敏：型号项允许保留与打印机名称相同的型号
+			k, val = strings.TrimSpace(k), strings.TrimSpace(val)
+			switch strings.ToUpper(k) {
+			case "MDL", "MODEL":
+				val = sc.ModelText(val)
+			default:
+				val = sc.Text(val)
+			}
+			keep = append(keep, k+":"+val)
 		}
 	}
 	if len(keep) == 0 {
 		return ""
 	}
 	return strings.Join(keep, ";") + ";"
+}
+
+// Identifiers 返回属性里能识别出具体设备或单位的值。
+func Identifiers(a Attributes) redact.IDs {
+	var ids redact.IDs
+	for _, k := range []string{"printer-location", "printer-serial-number", "printer-uuid"} {
+		for _, v := range a[k] {
+			ids.Strict = append(ids.Strict, strings.TrimPrefix(v.Str, "urn:uuid:"))
+		}
+	}
+	for _, k := range []string{"printer-name", "printer-info", "printer-dns-sd-name"} {
+		for _, v := range a[k] {
+			ids.Names = append(ids.Names, v.Str)
+		}
+	}
+	if sn := parseDeviceID(a.String("printer-device-id"))["SN"]; sn != "" {
+		ids.Strict = append(ids.Strict, sn)
+	}
+	return ids
+}
+
+// Models 返回固件给出的型号文本。
+func Models(a Attributes) []string {
+	var out []string
+	if s := a.String("printer-make-and-model"); s != "" {
+		out = append(out, s)
+	}
+	id := parseDeviceID(a.String("printer-device-id"))
+	if id["MDL"] != "" {
+		out = append(out, id["MDL"])
+	}
+	return out
 }

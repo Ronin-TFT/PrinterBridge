@@ -326,3 +326,14 @@ func TestIsAuthError(t *testing.T) {
 		}
 	}
 }
+
+// 只有设备 ID 的打印机，名称与型号相同时型号仍保留，序列号去掉。
+func TestRedactDeviceIDModel(t *testing.T) {
+	out := Redact(Attributes{
+		"printer-name":      {{Tag: 0x42, Str: "EPSON L6270 Series", Valid: true}},
+		"printer-device-id": {{Tag: 0x41, Str: "MFG:EPSON;MDL:EPSON L6270 Series;SN:X7ABC12345;CMD:X7ABC12345;", Valid: true}},
+	})
+	if got := out.String("printer-device-id"); got != "MFG:EPSON;MDL:EPSON L6270 Series;CMD:REDACTED;" {
+		t.Errorf("device-id = %q", got)
+	}
+}

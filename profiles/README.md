@@ -102,7 +102,7 @@ printerbridge profiles -profiles ./my-rules
 
 ## 提交规则的要求
 
-- 改动必须附上对应的 dump 文件（放进 `testdata/snmprec/`），并在 `internal/profile/profile_test.go` 里加断言
+- 改动要附上对应的设备数据：在 [testdata/devices/](../testdata/devices/README.md) 加一个目录，测试会自动核对
 - 企业号只写有把握的；查不到可靠来源就只用关键词
 - 真机验证过才能把 `verified` 改成 `true`，并在 `tested_models` 里写明型号
 

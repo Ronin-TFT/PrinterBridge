@@ -20,6 +20,13 @@ var (
 	ipv6CandRe = regexp.MustCompile(`(?i)[0-9a-f:.]*:[0-9a-f:.]*:[0-9a-f:.]*(?:%[0-9a-z_.-]+)?`)
 	// URL 中的主机部分（含端口）
 	urlRe = regexp.MustCompile(`(?i)\b((?:ipps?|https?|socket|lpd)://)[^/\s"'<>]+`)
+	// 文本里带标签的序列号：标签后有分隔符（“S/N: ABC123”“序列号：…”），
+	// 或施乐耗材描述里分号后直接相连的 “;SN3A4B5C6D”。值至少 6 位、含数字
+	serialRe = regexp.MustCompile(`(?i)((?:\b(?:s/n|sn|serial(?:\s*(?:no|number|num))?\.?)|序列号)[:：#=\s]+|[;,]\s*sn)([a-z0-9-]*[0-9][a-z0-9-]*)`)
+	// 没有分隔符的 MAC（12 位十六进制）
+	// 标明了是 MAC 的 12 位值，纯数字也替换
+	labeledMACRe = regexp.MustCompile(`(?i)(\bmac(?:\s*(?:address|addr))?|地址)([:：=\s]*)[0-9a-f]{12}\b`)
+	bareMACRe    = regexp.MustCompile(`(?i)\b[0-9a-f]{12}\b`)
 	// mDNS 主机名
 	localRe = regexp.MustCompile(`(?i)\b[a-z0-9][a-z0-9-]*\.local\b\.?`)
 )
@@ -28,6 +35,10 @@ var (
 type Scrubber struct {
 	ids []string
 	res []*regexp.Regexp // 与 ids 一一对应，不区分大小写
+	// keep 是整段内容等于它时不去掉名称的型号文本（小写）
+	keep map[string]bool
+	// strict 是登记过的严格标识（小写）：不论登记先后，都不能作为型号保留
+	strict map[string]bool
 }
 
 // AddIdentifier 登记一个标识（如序列号、主机名）。太短的值容易误伤正常文本，会被忽略。
@@ -60,17 +71,98 @@ func (s *Scrubber) AddIdentifier(id string) {
 	}
 }
 
+// IDs 是一台设备的标识。Strict（序列号、UUID、联系人、位置）总是去掉；
+// Names（打印机名、主机名、描述）的出厂默认值常常就是型号，见 AddIDs。
+type IDs struct {
+	Strict []string
+	Names  []string
+}
+
+// AddIDs 登记一组标识；models 是固件给出的型号文本。
+// 名称与型号完全相同、并且看起来确实是型号（含品牌和数字）时，型号字段（ModelText）
+// 里保留它，否则导出的数据识别不出机型；它在其他文字里出现仍会去掉。
+func (s *Scrubber) AddIDs(ids IDs, models ...string) {
+	if s.keep == nil {
+		s.keep, s.strict = map[string]bool{}, map[string]bool{}
+	}
+	for _, id := range ids.Strict {
+		s.AddIdentifier(id)
+		low := strings.ToLower(strings.TrimSpace(id))
+		s.strict[low] = true
+		delete(s.keep, low)
+	}
+	for _, id := range ids.Names {
+		for _, m := range models {
+			low := strings.ToLower(strings.TrimSpace(id))
+			if !s.strict[low] && looksLikeModel(m) && strings.EqualFold(strings.TrimSpace(m), strings.TrimSpace(id)) {
+				s.keep[low] = true
+			}
+		}
+		s.AddIdentifier(id)
+	}
+}
+
+var vendorRe = regexp.MustCompile(`(?i)\b(hp|hewlett|canon|epson|brother|ricoh|kyocera|konica|minolta|lexmark|xerox|fuji\w*|samsung|sharp|toshiba|oki|dell|zebra|tsc|pantum|lenovo|deli|toec|aurora|lanxum|utax|develop)\b|奔图|联想|得力|光电通|汉光|立思辰|震旦|惠普|佳能|爱普生|兄弟|理光|京瓷|施乐`)
+
+func looksLikeModel(s string) bool {
+	return strings.ContainsAny(s, "0123456789") && vendorRe.MatchString(s)
+}
+
 // Text 对一段文本脱敏。
-func (s *Scrubber) Text(t string) string {
-	for _, re := range s.res {
-		t = re.ReplaceAllLiteralString(t, Placeholder)
+func (s *Scrubber) Text(t string) string { return s.scrub(t, "") }
+
+// ModelText 对型号字段脱敏：整段内容就是保留的型号时，只去掉其中的其他标识（见 AddIDs）。
+func (s *Scrubber) ModelText(t string) string {
+	low := strings.ToLower(strings.TrimSpace(t))
+	if !s.keep[low] {
+		low = ""
+	}
+	return s.scrub(t, low)
+}
+
+// Kept 返回与打印机名称相同、但作为型号保留的文字，供用户确认。
+func (s *Scrubber) Kept() []string {
+	var out []string
+	for _, id := range s.ids {
+		if s.keep[strings.ToLower(id)] {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+func (s *Scrubber) scrub(t, skip string) string {
+	for i, re := range s.res {
+		if skip == "" || strings.ToLower(s.ids[i]) != skip {
+			t = re.ReplaceAllLiteralString(t, Placeholder)
+		}
 	}
 	t = urlRe.ReplaceAllString(t, "${1}"+Placeholder)
+	t = serialRe.ReplaceAllStringFunc(t, scrubSerial)
 	t = macRe.ReplaceAllString(t, "00:00:00:00:00:00")
+	t = labeledMACRe.ReplaceAllString(t, "${1}${2}000000000000")
+	t = bareMACRe.ReplaceAllStringFunc(t, scrubBareMAC)
 	t = ipv4Re.ReplaceAllString(t, "0.0.0.0")
 	t = ipv6CandRe.ReplaceAllStringFunc(t, scrubIPv6)
 	t = localRe.ReplaceAllString(t, Placeholder+".local")
 	return t
+}
+
+func scrubSerial(m string) string {
+	g := serialRe.FindStringSubmatch(m)
+	// “;SNMPv2c” 不是序列号
+	if len(g[2]) < 6 || strings.HasPrefix(strings.ToLower(g[2]), "mpv") {
+		return m
+	}
+	return g[1] + Placeholder
+}
+
+// scrubBareMAC 只替换同时含字母和数字的，避免误伤日期等纯数字。
+func scrubBareMAC(m string) string {
+	if strings.ContainsAny(m, "0123456789") && strings.ContainsAny(strings.ToLower(m), "abcdef") {
+		return "000000000000"
+	}
+	return m
 }
 
 // scrubIPv6 在候选片段中找出所有合法的 IPv6 地址（可带 %zone）并整段替换为 "::"，

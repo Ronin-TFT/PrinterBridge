@@ -82,44 +82,33 @@ func cmdParse(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 
-	var fromSNMP, fromIPP *model.Printer
 	var vars snmp.Vars
+	var attrs ipp.Attributes
 	for _, path := range fs.Args() {
 		f, err := os.Open(path)
 		if err != nil {
 			return err
 		}
-		if strings.HasSuffix(path, ".json") {
-			var attrs ipp.Attributes
-			if err = json.NewDecoder(f).Decode(&attrs); err == nil {
-				fromIPP = collector.Merge(fromIPP, ipp.Parse(attrs))
-			}
+		isIPP := strings.HasSuffix(path, ".json")
+		if (isIPP && attrs != nil) || (!isIPP && vars != nil) {
+			f.Close()
+			return usageErr("一次只解析一台打印机：.snmprec 和 .ipp.json 各最多一个")
+		}
+		if isIPP {
+			err = json.NewDecoder(f).Decode(&attrs)
 		} else {
-			if vars, err = snmp.ReadSnmprec(f); err == nil {
-				fromSNMP = collector.Merge(fromSNMP, snmp.Parse(vars))
-			}
+			vars, err = snmp.ReadSnmprec(f)
 		}
 		f.Close()
 		if err != nil {
 			return fmt.Errorf("%s：%w", path, err)
 		}
 	}
-	// 与实时采集使用同一套步骤：品牌私有 OID → 先应用规则 → 按同一规则决定是否偏好 IPP → 合并
-	if fromSNMP != nil && vars != nil {
-		collector.ApplyExtraVars(reg.Match(fromSNMP), vars, fromSNMP)
-	}
-	if fromSNMP != nil {
-		reg.Apply(fromSNMP)
-	}
-	if fromIPP != nil {
-		reg.Apply(fromIPP)
-	}
-	result := collector.Combine(fromSNMP, fromIPP, collector.PreferIPP(reg, fromSNMP, fromIPP))
+	result, prof := collector.ParseOffline(reg, vars, attrs)
 	if result == nil {
 		return fmt.Errorf("没有读到任何数据")
 	}
 	result.IP = "（离线）"
-	prof := reg.Apply(result)
 	if prof != nil {
 		fmt.Fprintf(stderr, "命中品牌规则：%s（%s）\n\n", prof.ID, prof.File)
 	} else {

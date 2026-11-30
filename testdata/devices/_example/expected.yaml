@@ -1,0 +1,16 @@
+# 格式示例（合成数据，不是真机）。真机数据由 printerbridge report 生成。
+schema: 1
+source: synthetic
+vendor: 奔图
+model: Pantum P3301DN Series
+technology: laser
+color: mono
+profile: pantum
+verified: false
+page_count: 5021
+supplies:
+  # 打印机只说“有余量”，给不出百分比，所以这一项目前对不上，记在 known_gaps
+  - color: black
+    percent: 60
+known_gaps:
+  - supplies

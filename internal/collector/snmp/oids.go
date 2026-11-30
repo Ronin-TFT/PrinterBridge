@@ -41,6 +41,13 @@ const (
 	// prtAlertDescription
 	OIDAlertDescription = "1.3.6.1.2.1.43.18.1.1.8"
 
+	// 仅用于脱敏：prtGeneralCurrentOperator、prtGeneralServicePerson、prtGeneralPrinterName、
+	// prtConsoleDisplayBufferText
+	oidPrtGeneralOperatorCol = "1.3.6.1.2.1.43.5.1.1.4"
+	oidPrtGeneralServiceCol  = "1.3.6.1.2.1.43.5.1.1.5"
+	oidPrtGeneralNameCol     = "1.3.6.1.2.1.43.5.1.1.16"
+	oidPrtConsoleTextCol     = "1.3.6.1.2.1.43.16.5.1.2"
+
 	// 打印机相关的子树，用于判断设备是否为打印机以及导出数据
 	OIDPrinterMIB = "1.3.6.1.2.1.43"
 )

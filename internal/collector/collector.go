@@ -467,6 +467,9 @@ func isMarker(s model.Supply) bool {
 	return false
 }
 
+// IsMarker 判断是否是主要耗材（墨粉 / 墨水），不含鼓、废粉盒等。
+func IsMarker(s model.Supply) bool { return isMarker(s) }
+
 // compatible 判断两个主要耗材的类型是否可能指同一个东西（任一方类型未知时视为兼容）。
 func compatible(a, b model.Supply) bool {
 	fa, fb := supplyFamily(a.Type), supplyFamily(b.Type)

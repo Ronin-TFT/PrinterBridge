@@ -83,13 +83,13 @@ flowchart LR
 
 ## 帮助适配你的打印机
 
-真机数据是这个项目最缺的。识别不全或数值不对时，运行：
+真机数据是这个项目最缺的，尤其是奔图、联想、得力等国产品牌。提交一份只要几分钟，不用写代码：
 
 ```bash
-printerbridge dump 192.168.1.50
+printerbridge report 192.168.1.50
 ```
 
-导出的数据会自动脱敏，检查一遍后附在 [Issue](https://github.com/Ronin-TFT/PrinterBridge/issues) 里。详见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+按提示对照面板填写墨量，检查脱敏后的内容，把生成的 zip 附到 [Issue](https://github.com/Ronin-TFT/PrinterBridge/issues/new/choose)。程序不上传任何数据。详见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 ## 许可证
 

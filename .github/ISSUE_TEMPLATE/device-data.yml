@@ -1,0 +1,53 @@
+name: 提交设备数据
+description: 让 PrinterBridge 支持你的打印机（几分钟，不用写代码）
+title: "设备数据：品牌 型号"
+labels: ["device-data"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        在能访问打印机的电脑上运行：
+
+        ```
+        printerbridge report 打印机IP
+        ```
+
+        按提示填写面板上的数值，检查列出的内容，然后把生成的 `*-report.zip` 拖到下面。
+        程序不会上传任何数据。**Issue 是公开的，附件发出后很难彻底撤回，请先检查。**
+  - type: input
+    id: model
+    attributes:
+      label: 品牌和型号
+      placeholder: 例如 奔图 P3300DN
+    validations:
+      required: true
+  - type: textarea
+    id: file
+    attributes:
+      label: 数据文件
+      description: 把 report 生成的 zip 拖到这里。
+    validations:
+      required: true
+  - type: textarea
+    id: panel
+    attributes:
+      label: 面板或管理网页上的墨量和总页数
+      description: 可以贴截图。请遮住序列号、IP、单位名称和人名。
+    validations:
+      required: false
+  - type: textarea
+    id: wrong
+    attributes:
+      label: 哪里不对
+      description: 例如余量显示未知、颜色认错、品牌认错。都正确也欢迎提交，可以标为真机验证。
+    validations:
+      required: false
+  - type: checkboxes
+    id: consent
+    attributes:
+      label: 确认
+      options:
+        - label: 我检查过文件，里面没有序列号、IP、单位名称、人名、密码等信息
+          required: true
+        - label: 我有权提供这份数据，并同意它按 Apache-2.0 许可证公开，放进本项目
+          required: true

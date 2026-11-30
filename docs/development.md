@@ -32,11 +32,12 @@ internal/agentproto/      主机客户端与服务器之间的上报协议
 internal/agent/           主机客户端：runner.go（主循环）、seq.go（序号与补传）、client.go、store.go、
                           cups.go（Linux）、winspool*.go（Windows）
 internal/server/          网页服务（见下表）；static/ 为前端页面
+internal/device/           设备数据目录的格式和核对（testdata/devices/），report 命令也用它
 internal/datasets/        基于真机录制数据的回归测试
 profiles/                 品牌适配规则（YAML，编译进程序），格式见 profiles/README.md
 deploy/                   systemd 服务、Windows 命令速查、配置示例
 docs/                     教程、功能说明、命令和 API 参考、设计文档
-testdata/                 模拟数据（snmprec/）、IPP 模拟配置（ipp/）、公开数据集锁定文件（datasets/）
+testdata/                 设备数据（devices/）、模拟数据（snmprec/）、IPP 模拟配置（ipp/）、公开数据集锁定文件（datasets/）
 scripts/                  install-linux.sh（Linux 安装）、simulate.sh（snmpsim）、sim-ipp.sh（IPP 模拟）、
                           fetch-datasets.sh（下载数据集）
 .github/workflows/        ci.yml（测试、漏洞检查、多平台编译）、release.yml（推送 v* 标签后打包发布）

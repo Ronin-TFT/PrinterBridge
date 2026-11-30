@@ -21,6 +21,7 @@ const usage = `PrinterBridge - 局域网打印机发现与耗材监控
   printerbridge scan  [选项]        扫描网段，列出打印机及耗材余量
   printerbridge get   [选项] <IP>   读取单台打印机
   printerbridge dump  [选项] <IP>   导出原始数据（snmprec 格式，默认脱敏），用于提交适配
+  printerbridge report [选项] <IP>  采集并打包一份适配数据（脱敏、核对后生成 zip），用于提交适配
   printerbridge parse [选项] <文件>  离线解析 dump 出来的 .snmprec / .ipp.json，调试品牌规则用
   printerbridge profiles [选项]     列出已加载的品牌适配规则
   printerbridge simulate [选项] <文件或目录>  用 .snmprec 录制数据模拟打印机（没有真机时测试用）
@@ -38,7 +39,7 @@ const usage = `PrinterBridge - 局域网打印机发现与耗材监控
 运行 "printerbridge <命令> -h" 查看各命令的选项。
 
 退出码：0 成功（含“没有发现打印机”）；1 运行失败；2 用法错误；
-      3 结果不完整（get 只读到部分数据）；4 客户端需要重新注册；130 被中断（已输出部分结果）。
+      3 结果不完整（get / dump / report 只读到部分数据）；4 客户端需要重新注册；130 被中断（已输出部分结果）。
 `
 
 // 退出码
@@ -83,6 +84,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		err = cmdGet(ctx, args[1:], stdout, stderr)
 	case "dump":
 		err = cmdDump(ctx, args[1:], stderr)
+	case "report":
+		err = cmdReport(ctx, args[1:], stdout, stderr)
 	case "parse":
 		err = cmdParse(args[1:], stdout, stderr)
 	case "profiles":
