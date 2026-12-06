@@ -47,11 +47,18 @@ printerbridge scan -format csv > printers.csv       # 导出 CSV（带 BOM，Exc
 | 环境变量 `PB_COMMUNITY` | SNMP community，默认 `public` |
 | `-timeout` / `-retries` | 单次请求超时（默认 2s）/ SNMP 重试次数（默认 1；SNMPv3 不自动重试，避免一次错误密码在设备上计多次失败） |
 | `-device-timeout` | 单台设备的总采集时限，默认 30s（会给 IPP 预留时间） |
-| `-no-ipp` / `-no-mdns` | 关闭 IPP / mDNS |
+| `-no-ipp` / `-no-ews` | 关闭 IPP / 打印机管理网页读取 |
 | `-format` | `table`（默认）、`json`、`jsonl`（每行一台）、`csv`；`-json`、`-csv` 仍可用 |
+| `-profiles` | 额外的品牌规则目录，同 id 覆盖内置规则（也可用环境变量 `PB_PROFILES`，但对 `serve` 无效） |
+
+只有 `scan` 有的选项：
+
+| 选项 | 说明 |
+|---|---|
+| `-cidr` | 要扫描的网段，逗号分隔（最大 /16） |
+| `-no-mdns` | 不使用 mDNS 发现 |
 | `-interface` / `-dry-run` | 只扫描指定网卡的网段（mDNS 也只在该网卡上进行）/ 只显示扫描范围。指定 `-cidr` 或 `-interface` 后，范围外的 mDNS 设备不会被采集 |
 | `-workers` / `-max-inflight` / `-collect-workers` | 探测并发数（128）/ 探测阶段同时进行的连接上限（256，老旧网络可调小）/ 同时采集的打印机数（16） |
-| `-profiles` | 额外的品牌规则目录，同 id 覆盖内置规则（也可用环境变量 `PB_PROFILES`，但对 `serve` 无效） |
 
 ## 退出码
 

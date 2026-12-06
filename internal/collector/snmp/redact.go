@@ -3,7 +3,6 @@ package snmp
 import (
 	"bytes"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	"golang.org/x/text/encoding/simplifiedchinese"
@@ -31,15 +30,8 @@ func inColumn(oid string, cols ...string) bool {
 	return false
 }
 
-// stripControl 把控制字符换成空格（换行和制表符保留）。
-func stripControl(s string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) && r != '\n' && r != '\r' && r != '\t' {
-			return ' '
-		}
-		return r
-	}, s)
-}
+// stripControl 把控制字符换成空格（换行、回车和制表符保留）；与 Scrubber 登记的标识变体一致。
+func stripControl(s string) string { return redact.ControlToSpace(s) }
 
 // Redact 在导出前去掉可能识别出具体单位或设备的信息，返回被修改的值的数量。
 //

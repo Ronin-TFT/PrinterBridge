@@ -150,7 +150,7 @@ func askExpected(ctx context.Context, w io.Writer, p *model.Printer, sc *redact.
 		if s == "" {
 			s = def
 		}
-		return limitText(sc.ModelText(clean(s)), 80), nil
+		return limitText(sc.ModelText(clean(sc.ModelText(s))), 80), nil
 	}
 	var err error
 	if e.Vendor, err = text("品牌", p.Vendor); err != nil {
@@ -214,7 +214,8 @@ func askExpected(ctx context.Context, w io.Writer, p *model.Printer, sc *redact.
 		}
 	}
 	notes, err := ask(ctx, w, "补充说明（如面板只显示格数、哪里不对）：")
-	e.Notes = limitText(sc.Text(clean(notes)), 500)
+	// clean 前后各脱敏一次：标识里的制表符等会被 clean 换成空格
+	e.Notes = limitText(sc.Text(clean(sc.Text(notes))), 500)
 	return e, err
 }
 

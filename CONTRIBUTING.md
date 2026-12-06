@@ -15,7 +15,7 @@
    - Windows PowerShell：`$env:PB_COMMUNITY = Read-Host "community"`
 
 2. 按提示对照面板填写型号、墨量、总页数，不知道的直接回车。
-3. 检查程序列出的文字，没有问题输入 `yes`，得到一个 `*-report.zip`。序列号、主机名、位置、联系人、IP、MAC 会自动脱敏，但自动脱敏不能保证去掉所有信息。程序不上传任何数据。
+3. 检查程序列出的文字，没有问题输入 `yes`，得到一个 `*-report.zip`。序列号、主机名、位置、联系人、IP、MAC、邮箱和网址会自动脱敏，但自动脱敏不能保证去掉所有信息。程序不上传任何数据。
 4. [新建 Issue](https://github.com/Ronin-TFT/PrinterBridge/issues/new/choose)，选“提交设备数据”，把 zip 拖进去。
 
 数值全对也欢迎提交，可以把这个机型标为真机验证。**不要**在 Issue 里贴管理员密码或 SNMPv3 密码，也不要上传用 `dump -no-redact` 导出的文件。

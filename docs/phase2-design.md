@@ -134,6 +134,8 @@ From that version on, the Settings API no longer accepts or uses SNMP secrets; S
 The migration is idempotent.
 
 ### API (admin session only, CSRF + Origin; any API token → 403)
+> Route paths below are the design-time names. The shipped routes live under `/api/v1/` (for example `/api/v1/credentials`, `/api/v1/printers/{id}/tls-trust/approve`); see [api.md](api.md) and `internal/server/web.go`.
+
 - `GET/POST /api/credentials`, `PATCH/DELETE /api/credentials/{id}`
   - The revision is required.
   - Each secret field takes `{"op":"keep"|"replace"|"clear","value"}`.
