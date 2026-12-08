@@ -10,6 +10,7 @@ package profile
 
 import (
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -238,7 +239,7 @@ func Load(extraDir string) (*Registry, error) {
 				continue
 			}
 			path := filepath.Join(extraDir, e.Name())
-			data, err := os.ReadFile(path)
+			data, err := readLimited(path)
 			if err != nil {
 				return nil, err
 			}
@@ -452,4 +453,22 @@ alertLoop:
 	}
 	p.Alerts = alerts
 	return b
+}
+
+// readLimited 只读取普通文件，最多 MaxFileBytes+1 字节（超出的由 Parse 报错）：
+// 误放的大文件或指向 FIFO、设备的链接不会卡住启动或占满内存。
+func readLimited(path string) ([]byte, error) {
+	fi, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !fi.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s 不是普通文件", path)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(io.LimitReader(f, MaxFileBytes+1))
 }

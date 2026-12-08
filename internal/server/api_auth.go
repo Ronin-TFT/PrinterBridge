@@ -1,8 +1,10 @@
 package server
 
 import (
+	"context"
 	"crypto/subtle"
 	"errors"
+	"net"
 	"net/http"
 )
 
@@ -50,10 +52,18 @@ func (a *App) hLogin(w http.ResponseWriter, r *http.Request) error {
 	}
 	now := a.now()
 	keys := []string{"ip:" + clientIP(r), "user:" + normUsername(req.Username)}
-	if !a.logins.Allowed(now, keys...) {
+	if ip := net.ParseIP(clientIP(r)); ip != nil && ip.IsLoopback() {
+		// 从本机登录只按来源限制：别人反复输错用户名的密码锁住账号时，管理员仍能在服务器上登录
+		keys = keys[:1]
+	}
+	if !a.logins.Begin(now, keys...) {
 		return &apiError{Status: 429, Code: "locked", Message: "登录失败次数过多，请 5 分钟后再试"}
 	}
-	u, tok, csrf, err := a.Login(req.Username, req.Password)
+	defer a.logins.End(keys...)
+	u, tok, csrf, err := a.LoginCtx(r.Context(), req.Username, req.Password)
+	if errors.Is(err, errBusy) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return &apiError{Status: 503, Code: "busy", Message: errBusy.Error()}
+	}
 	if err != nil {
 		a.logins.Fail(now, keys...)
 		if errors.Is(err, errBadLogin) {
@@ -61,7 +71,7 @@ func (a *App) hLogin(w http.ResponseWriter, r *http.Request) error {
 		}
 		return err
 	}
-	a.logins.Success(keys[1])
+	a.logins.Success(keys[len(keys)-1])
 	a.setCookie(w, tok, int(sessionMax.Seconds()))
 	writeData(w, 200, map[string]any{"user": userView(u), "csrf": csrf})
 	return nil

@@ -1,6 +1,10 @@
 package server
 
-import "time"
+import (
+	"time"
+
+	"github.com/Ronin-TFT/PrinterBridge/internal/model"
+)
 
 // Sample 是一次评估的结论。
 type Sample int
@@ -95,9 +99,9 @@ func fire(rule Rule, st AlertState, now time.Time) (AlertState, []string) {
 }
 
 // recoverSamples：余量规则需要和告警相同次数的正常读数才算恢复（避免抖动）；
-// 离线规则只要成功读取一次就算恢复。
+// 离线规则只要成功读取一次就算恢复，故障规则读到一次故障已消失就算恢复（卡纸处理好了就是好了）。
 func recoverSamples(rule Rule) int {
-	if rule.Kind == RuleOffline {
+	if rule.Kind == RuleOffline || rule.Kind == RuleFault {
 		return 1
 	}
 	return max(1, rule.ForSamples)
@@ -124,5 +128,14 @@ func DefaultRules() []Rule {
 			Threshold: 15, Clear: 20, ForSamples: 2, RepeatEvery: Duration(24 * time.Hour), Recovery: true},
 		{ID: newID("r"), Name: "打印机无法连接", Kind: RuleOffline, Enabled: true,
 			ForSamples: OfflineAfter, RepeatEvery: Duration(24 * time.Hour), Recovery: true},
+		DefaultFaultRule(),
 	}
+}
+
+// DefaultFaultRule 是默认的设备故障规则：连续 2 次读到故障才告警（一次轮询内就处理好的卡纸不打扰），
+// 故障没处理时每 4 小时提醒一次。
+func DefaultFaultRule() Rule {
+	return Rule{ID: newID("r"), Name: "打印机故障（卡纸、缺纸等）", Kind: RuleFault, Enabled: true,
+		ForSamples: 2, RepeatEvery: Duration(4 * time.Hour), Recovery: true,
+		Faults: []string{model.FaultJam, model.FaultPaperEmpty, model.FaultDoorOpen, model.FaultService}}
 }

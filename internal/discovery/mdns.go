@@ -29,6 +29,14 @@ type MDNSResult struct {
 	TXT      map[string]string // TXT 记录（ty=型号、note=位置 等）
 }
 
+// mDNS 结果上限：局域网里任何设备都能广播，伪造大量服务不能撑大内存和后续采集量。
+const (
+	maxMDNSAddrs    = 1024 // 不同 IPv4 地址数
+	maxMDNSServices = 16   // 每个地址保留的服务数（去重后）
+	maxMDNSTXT      = 32   // 每个地址保留的 TXT 键数
+	maxMDNSValue    = 255  // TXT 值的最大长度
+)
+
 // BrowseMDNS 在 wait 时间内浏览打印机服务，按 IPv4 地址合并结果。
 // ifaces 非空时只在这些网卡上收发 mDNS。
 func BrowseMDNS(ctx context.Context, wait time.Duration, ifaces ...net.Interface) (map[netip.Addr]*MDNSResult, error) {
@@ -64,6 +72,10 @@ func BrowseMDNS(ctx context.Context, wait time.Duration, ifaces ...net.Interface
 					mu.Lock()
 					r := out[a]
 					if r == nil {
+						if len(out) >= maxMDNSAddrs {
+							mu.Unlock()
+							continue
+						}
 						r = &MDNSResult{Addr: a, Instance: e.Instance, TXT: map[string]string{}}
 						out[a] = r
 					}
@@ -71,13 +83,24 @@ func BrowseMDNS(ctx context.Context, wait time.Duration, ifaces ...net.Interface
 					for _, kv := range e.Text {
 						if k, v, ok := strings.Cut(kv, "="); ok {
 							k = strings.ToLower(k)
-							r.TXT[k] = v
+							if len(v) > maxMDNSValue {
+								v = v[:maxMDNSValue]
+							}
+							if _, have := r.TXT[k]; have || len(r.TXT) < maxMDNSTXT {
+								r.TXT[k] = v
+							}
 							if k == "rp" {
 								ms.Path = "/" + strings.TrimPrefix(v, "/")
 							}
 						}
 					}
-					r.Services = append(r.Services, ms)
+					dup := false
+					for _, x := range r.Services {
+						dup = dup || x == ms
+					}
+					if !dup && len(r.Services) < maxMDNSServices {
+						r.Services = append(r.Services, ms)
+					}
 					mu.Unlock()
 				}
 			}

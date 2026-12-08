@@ -56,6 +56,10 @@ func (a *App) runPoll(ctx context.Context, rj *runningJob) (string, string) {
 	if err != nil {
 		return JobFailed, err.Error()
 	}
+	ippFaults, err := a.printersWithIPPFaults()
+	if err != nil {
+		return JobFailed, err.Error()
+	}
 	co, err := a.collectOptions(s)
 	if err != nil {
 		return JobFailed, "读取 SNMP 设置失败：" + err.Error()
@@ -92,6 +96,7 @@ func (a *App) runPoll(ctx context.Context, rj *runningJob) (string, string) {
 				case EndpointNetwork:
 					pco := co
 					pco.SNMPAuth = a.snmpHook(rec.ID, co, fps)
+					pco.RefreshIPP = ippFaults[rec.ID]
 					p, err = a.dev.Collect(ctx, ep.IP, pco)
 				case EndpointIPPQueue:
 					qco := co

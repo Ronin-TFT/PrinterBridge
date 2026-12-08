@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	_ "time/tzdata" // Windows 和精简系统上也能识别 Asia/Shanghai 等时区
 
@@ -135,7 +136,7 @@ func (w *MaintWindow) ActiveAt(now time.Time) bool {
 	case MaintOnce:
 		return !now.Before(w.From) && now.Before(w.To)
 	case MaintWeekly:
-		loc, err := time.LoadLocation(w.TimeZone)
+		loc, err := loadLocation(w.TimeZone)
 		if err != nil {
 			return false
 		}
@@ -248,4 +249,19 @@ func normGroups(in []string) ([]string, error) {
 		return nil, badRequest("groups", "最多选择 20 个分组")
 	}
 	return out, nil
+}
+
+// locCache 缓存时区：维护时段在每次列出打印机、评估告警时都要检查，time.LoadLocation 每次都读时区文件。
+var locCache sync.Map // string → *time.Location
+
+func loadLocation(name string) (*time.Location, error) {
+	if v, ok := locCache.Load(name); ok {
+		return v.(*time.Location), nil
+	}
+	loc, err := time.LoadLocation(name)
+	if err != nil {
+		return nil, err
+	}
+	locCache.Store(name, loc)
+	return loc, nil
 }

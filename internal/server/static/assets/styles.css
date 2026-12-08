@@ -57,6 +57,8 @@ input[type=checkbox] { width: auto; }
 label.f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
 label.f > input, label.f > select { color: var(--text); }
 label.c { display: inline-flex; gap: 6px; align-items: center; }
+div.f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+.faults { display: grid; grid-template-columns: repeat(2, max-content); gap: 6px 16px; color: var(--text); }
 .form { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); align-items: start; }
 .form > button, .form > label.c { align-self: end; min-height: 34px; }
 .err { color: var(--bad); font-size: 13px; }

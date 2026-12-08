@@ -10,10 +10,12 @@ import (
 	"math"
 	"math/big"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/Ronin-TFT/PrinterBridge/internal/agentproto"
+	"github.com/Ronin-TFT/PrinterBridge/internal/model"
 )
 
 // Collector 读取本机打印队列。complete 表示完整列出了全部队列。
@@ -263,7 +265,7 @@ func permanent(ae *APIError) bool {
 const reportBudget = agentproto.MaxReportBytes - 4<<10
 
 // fitContent 让上报（连同按最长计算的 nonce 和年龄）不超过请求大小上限：依次省略 IEEE 1284 ID、
-// 状态原因、耗材（标记耗材不完整），最后省略队列（标记清单不完整）。返回是否省略了内容。
+// 与故障无关的状态原因、耗材（标记耗材不完整），最后省略队列（标记清单不完整）。返回是否省略了内容。
 func fitContent(c *agentproto.Content) bool {
 	size := func() int {
 		rep := agentproto.Report{Content: *c, Nonce: strings.Repeat("x", 64), AgeMS: map[string]int64{}}
@@ -280,7 +282,12 @@ func fitContent(c *agentproto.Content) bool {
 	}
 	steps := []func(q *agentproto.Queue){
 		func(q *agentproto.Queue) { q.IEEE1284ID = "" },
-		func(q *agentproto.Queue) { q.Reasons = nil },
+		// 只保留和设备故障有关的原因（服务器靠它们判断卡纸、缺纸等是否已解除），其余省略
+		func(q *agentproto.Queue) {
+			q.Reasons = slices.DeleteFunc(q.Reasons, func(r string) bool {
+				return model.FaultFromReason(r) == "" && r != agentproto.ReasonsIncomplete
+			})
+		},
 		func(q *agentproto.Queue) { q.Supplies, q.SuppliesComplete = nil, false },
 	}
 	for _, step := range steps {

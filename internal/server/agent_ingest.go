@@ -1,8 +1,9 @@
 package server
 
 import (
-	"encoding/json"
+	"bytes"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -153,7 +154,8 @@ func (a *App) agentFresh(tx *bolt.Tx, agentID string, q *agentproto.Queue, at, r
 	return a.ingestTx(tx, obs)
 }
 
-// maxAgentRecords 是一个客户端最多拥有的队列记录数（包括待批准和已移除的）。
+// maxAgentRecords 是一个客户端最多拥有的队列记录数（包括待批准的，不含管理员已移除的：
+// 移除只由管理员操作，不能被客户端放大；否则队列名称经常变化的主机会永久达到上限）。
 // 超过后新队列不再自动加入（ack.ignored 计数），防止一个客户端不断制造新记录。
 const maxAgentRecords = 2 * agentproto.MaxQueues
 
@@ -169,15 +171,12 @@ func agentQueueAllowed(tx *bolt.Tx, agentID, key string, count *int) bool {
 	}
 	if *count < 0 {
 		*count = 0
-		_ = tx.Bucket(bPrinters).ForEach(func(_, v []byte) error {
-			var r PrinterRecord
-			if json.Unmarshal(v, &r) == nil {
-				if ep := endpointOf(&r); ep.Kind == EndpointAgentQueue && ep.AgentID == agentID {
-					*count++
-				}
+		recs, _ := agentRecords(tx, agentID)
+		for _, r := range recs {
+			if !r.Archived {
+				*count++
 			}
-			return nil
-		})
+		}
 	}
 	if *count >= maxAgentRecords {
 		return false
@@ -250,11 +249,18 @@ func (a *App) agentHistoryOnly(tx *bolt.Tx, agentID string, q *agentproto.Queue,
 		return nil // 序列号不同：不是同一台设备的数据
 	}
 	idx := MatchSlots(rec.Slots, snap.Supplies)
+	// 补传的时间由客户端给出：按固定的时间段（最短上报间隔）计数，同一耗材在一个时间段内
+	// 已有 maxPointsPerWindow 个点时不再写入。正常补传相邻两次至少相隔最短间隔，
+	// 即使管理员改过上报间隔也不受影响；被盗用的客户端密钥不能无限撑大历史
+	bucket := at.Truncate(agentproto.MinInterval)
 	for i, s := range snap.Supplies {
 		if idx[i] < 0 {
 			continue
 		}
 		sl := rec.Slots[idx[i]]
+		if crowded(tx, rec.ID, sl.ID, bucket, bucket.Add(agentproto.MinInterval-1)) {
+			continue
+		}
 		pt := HistoryPoint{T: at, Percent: s.Percent, Level: s.Level, Capacity: s.Capacity, Generation: sl.Generation}
 		if err := addHistory(tx, rec.ID, sl.ID, pt); err != nil {
 			return err
@@ -265,7 +271,7 @@ func (a *App) agentHistoryOnly(tx *bolt.Tx, agentID string, q *agentproto.Queue,
 
 // agentGone 处理完整队列清单中没有出现的队列：按读取失败处理（计入连续失败，可能触发“无法连接”告警）。
 func (a *App) agentGone(tx *bolt.Tx, agentID string, seen map[string]bool, now time.Time) (int, error) {
-	recs, err := listJSON[PrinterRecord](tx, bPrinters)
+	recs, err := agentRecords(tx, agentID)
 	if err != nil {
 		return 0, err
 	}
@@ -306,9 +312,20 @@ func (a *App) queueSnapshot(q *agentproto.Queue, at time.Time) *model.Printer {
 	}
 	p.Serial = agentproto.SerialFrom1284(q.IEEE1284ID)
 	for _, r := range q.Reasons {
+		if r == agentproto.ReasonsIncomplete {
+			continue
+		}
 		if s := ipp.TranslateReason(r); s != "" {
 			p.Alerts = append(p.Alerts, s)
 		}
+	}
+	if slices.Contains(q.Reasons, agentproto.ReasonsIncomplete) || q.Status == agentproto.StatusOffline {
+		// 状态原因不完整，或打印机已脱机（只剩“脱机”一个原因）：读到的故障照常告警，但不能据此认定故障已解除
+		for _, f := range ipp.FaultsFromReasons(q.Reasons) {
+			p.AddFault(f)
+		}
+	} else {
+		p.AddFaultReport(model.SourceAgent, ipp.FaultsFromReasons(q.Reasons))
 	}
 	scope := model.ScopeAgentPrefix + q.Key
 	for _, s := range q.Supplies {
@@ -438,4 +455,41 @@ func (a *App) agentStaleness() error {
 		a.kickDispatcher()
 	}
 	return err
+}
+
+// maxPointsPerWindow 是补传时一个耗材在一个时间段（agentproto.MinInterval）内最多保留的点数。
+const maxPointsPerWindow = 4
+
+// crowded 判断某个耗材在 [from, to] 内是否已有 maxPointsPerWindow 个历史点。
+func crowded(tx *bolt.Tx, printerID, slotID string, from, to time.Time) bool {
+	b, _ := historyBucket(tx, printerID, slotID, false)
+	if b == nil {
+		return false
+	}
+	c, n, end := b.Cursor(), 0, to.UnixNano()
+	for k, _ := c.Seek(timeKey(from, "")); k != nil && keyTime(k).UnixNano() <= end; k, _ = c.Next() {
+		if n++; n >= maxPointsPerWindow {
+			return true
+		}
+	}
+	return false
+}
+
+// agentRecords 按地址索引（前缀 agent:<id>/）读取一个客户端的全部队列记录，
+// 不扫描整个打印机列表（客户端每次上报都要用，在写事务里执行）。
+func agentRecords(tx *bolt.Tx, agentID string) ([]PrinterRecord, error) {
+	prefix := []byte(Endpoint{Kind: EndpointAgentQueue, AgentID: agentID}.Key())
+	var out []PrinterRecord
+	c := tx.Bucket(bAddr).Cursor()
+	for k, v := c.Seek(prefix); k != nil && bytes.HasPrefix(k, prefix); k, v = c.Next() {
+		var r PrinterRecord
+		switch err := getJSON(tx, bPrinters, string(v), &r); {
+		case errors.Is(err, ErrNotFound):
+			continue
+		case err != nil:
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, nil
 }

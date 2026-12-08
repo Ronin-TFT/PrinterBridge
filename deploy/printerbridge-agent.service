@@ -25,6 +25,26 @@ ProtectHome=true
 PrivateTmp=true
 ReadWritePaths=/var/lib/printerbridge-agent
 UMask=0077
+# 进一步隔离（systemd 232 以上；旧系统不认识的选项会被忽略并记录警告）
+CapabilityBoundingSet=
+AmbientCapabilities=
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+# AF_UNIX：本机 CUPS 套接字；AF_NETLINK：读取网卡信息
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
 
 [Install]
 WantedBy=multi-user.target

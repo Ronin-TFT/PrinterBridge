@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -425,6 +426,7 @@ func TestDeleteRuleCancelsAllPending(t *testing.T) {
 	setRule(t, a, RuleSupplyLow, func(r *Rule) { r.ForSamples = 1 })
 	t0 := time.Now()
 	ingest(t, a, id, snap(toner("Cyan", "cyan", 5)), t0)
+	markFiringSent(t, a)
 	ingest(t, a, id, snap(toner("Cyan", "cyan", 100)), t0.Add(time.Minute))
 	pending := 0
 	for _, d := range deliveries(a) {
@@ -445,8 +447,8 @@ func TestDeleteRuleCancelsAllPending(t *testing.T) {
 	}
 	var rules []Rule
 	c.do("GET", "/rules", nil, &rules)
-	if len(rules) != 1 {
-		t.Fatalf("应只剩 1 条规则：%+v", rules)
+	if len(rules) != len(DefaultRules())-1 || slices.ContainsFunc(rules, func(r Rule) bool { return r.ID == low.ID }) {
+		t.Fatalf("应只删除这 1 条规则：%+v", rules)
 	}
 	if code := c.do("POST", "/rules", map[string]any{"kind": "bogus", "name": "x", "for_samples": 1}, nil); code != 400 {
 		t.Fatalf("未知规则类型应 400，得到 %d", code)
@@ -481,8 +483,11 @@ func TestAckRaceWithRecovery(t *testing.T) {
 		if code != 200 && code != 409 {
 			t.Fatalf("并发确认应返回 200 或 409，得到 %d", code)
 		}
-		if len(states(t, a)) != 0 {
-			t.Fatalf("恢复后不应残留告警状态：%+v", states(t, a))
+		for _, st := range states(t, a) {
+			// 抖动统计期内会保留一条正常状态（只有计数），其余不应残留
+			if st.State != AlertNormal || st.Bad != 0 || st.Good != 0 || st.EpisodeID != "" {
+				t.Fatalf("恢复后不应残留告警状态：%+v", st)
+			}
 		}
 	}
 }
@@ -602,5 +607,160 @@ func TestMaintenanceCancelsPendingRetry(t *testing.T) {
 		if d.State != DeliveryCancelled {
 			t.Fatalf("应已取消：%+v", d)
 		}
+	}
+}
+
+// markFiringSent 把待发的告警通知标记为已发出（模拟发送成功）。
+func markFiringSent(t *testing.T, a *App) {
+	t.Helper()
+	err := a.st.Update(func(tx *bolt.Tx) error {
+		return updatePending(tx, func(d *Delivery) bool {
+			if d.EventKind != EventFiring {
+				return false
+			}
+			d.State, d.SentAt = DeliverySent, time.Now()
+			return true
+		})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// 告警通知还没发出就恢复了：不发恢复通知（否则收到的是一条没头没尾的“已恢复”）。
+func TestNoRecoveredWithoutFiringSent(t *testing.T) {
+	a := newTestApp(t)
+	id, _ := addPrinter(t, a)
+	setRule(t, a, RuleSupplyLow, func(r *Rule) { r.ForSamples = 1 })
+	t0 := time.Now()
+	ingest(t, a, id, snap(toner("Cyan", "cyan", 5)), t0)
+	ingest(t, a, id, snap(toner("Cyan", "cyan", 100)), t0.Add(time.Minute))
+	for _, d := range deliveries(a) {
+		if d.EventKind == EventRecovered {
+			t.Fatalf("firing never sent, but recovered queued: %+v", d)
+		}
+	}
+}
+
+// 一小时内反复离线又恢复：第 4 次起不再发告警和恢复通知，安静一小时后恢复正常通知。
+func TestFlapDamping(t *testing.T) {
+	r := Rule{ID: "r", Kind: RuleOffline, Recovery: true}
+	var prev AlertState
+	now := time.Unix(1_700_000_000, 0)
+	sent := 0
+	for i := 0; i < 6; i++ {
+		for _, ev := range []struct {
+			k     string
+			state string
+		}{{EventFiring, AlertFiring}, {EventRecovered, AlertNormal}} {
+			next := prev
+			next.State = ev.state
+			kinds := damp(&prev, &next, []string{ev.k}, now)
+			sent += len(kinds)
+			prev = next
+			now = now.Add(5 * time.Minute)
+		}
+	}
+	if sent != 2*maxFlaps {
+		t.Fatalf("sent %d notifications, want %d", sent, 2*maxFlaps)
+	}
+	now = now.Add(2 * flapWindow)
+	next := prev
+	next.State = AlertFiring
+	if k := damp(&prev, &next, []string{EventFiring}, now); len(k) != 1 {
+		t.Fatal("damping should end after a quiet window")
+	}
+	_ = r
+}
+
+// 抖动中一直告警：抖动期过后补发一次告警；若期间已确认则不补发。
+func TestFlapDampingOutageAfterWindow(t *testing.T) {
+	for _, acked := range []bool{false, true} {
+		now := time.Unix(1_700_000_000, 0)
+		var prev AlertState
+		for i := 0; i <= maxFlaps; i++ { // 第 maxFlaps+1 次告警进入抖动
+			next := prev
+			next.State, next.FiredAt = AlertFiring, now
+			damp(&prev, &next, []string{EventFiring}, now)
+			prev = next
+			if i < maxFlaps {
+				next = prev
+				next.State = AlertNormal
+				damp(&prev, &next, []string{EventRecovered}, now)
+				prev = next
+			}
+			now = now.Add(time.Minute)
+		}
+		if !prev.Flapping {
+			t.Fatal("expected flapping")
+		}
+		if acked {
+			prev.AckedAt = now
+		}
+		early := prev
+		if k := damp(&prev, &early, []string{EventReminder}, prev.FlapStart.Add(flapWindow+time.Second)); len(k) != 0 {
+			t.Fatalf("catch-up must wait a full window after this firing, got %v", k)
+		}
+		next := prev
+		got := damp(&prev, &next, []string{EventReminder}, now.Add(2*flapWindow))
+		want := 1
+		if acked {
+			want = 0
+		}
+		if len(got) != want || next.Flapping != acked {
+			t.Fatalf("acked=%v: got %v flapping=%v", acked, got, next.Flapping)
+		}
+		if acked {
+			// 恢复时也不发通知（这次告警从未发出过）
+			rec := next
+			rec.State = AlertNormal
+			if k := damp(&next, &rec, []string{EventRecovered}, now.Add(3*flapWindow)); len(k) != 0 {
+				t.Fatalf("recovery after muted catch-up should be suppressed, got %v", k)
+			}
+		}
+	}
+}
+
+// 告警通知正在发送时告警恢复：通知被取消、恢复通知跳过了这个渠道，但消息其实已经发出，
+// 发送完成后应为该渠道补上恢复通知。
+func TestRecoveryRestoredWhenCancelledMidSend(t *testing.T) {
+	a := newTestApp(t)
+	got, release := make(chan struct{}, 4), make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got <- struct{}{}
+		<-release
+	}))
+	defer srv.Close()
+	id, _ := addPrinter(t, a)
+	pointChannelAt(t, a, srv.URL)
+	setRule(t, a, RuleSupplyLow, func(r *Rule) { r.ForSamples = 1 })
+	t0 := time.Now()
+	ingest(t, a, id, snap(toner("Cyan", "cyan", 5)), t0)
+	done := make(chan struct{})
+	go func() { a.dispatchDue(context.Background()); close(done) }()
+	select {
+	case <-got:
+	case <-time.After(10 * time.Second):
+		t.Fatal("firing not sent")
+	}
+	ingest(t, a, id, snap(toner("Cyan", "cyan", 100)), t0.Add(time.Minute))
+	for _, d := range deliveries(a) {
+		if d.EventKind == EventRecovered {
+			t.Fatalf("recovered should be skipped while firing is in flight: %+v", d)
+		}
+	}
+	close(release)
+	<-done
+	var firing, recovered int
+	for _, d := range deliveries(a) {
+		switch {
+		case d.EventKind == EventFiring && d.State == DeliverySent:
+			firing++
+		case d.EventKind == EventRecovered && d.State == DeliveryPending:
+			recovered++
+		}
+	}
+	if firing != 1 || recovered != 1 {
+		t.Fatalf("firing sent=%d recovered pending=%d, want 1/1", firing, recovered)
 	}
 }

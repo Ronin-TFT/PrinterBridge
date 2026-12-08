@@ -152,6 +152,7 @@ func RotateKey(cfg Config) (RotateResult, error) {
 			backup = fmt.Sprintf("%s.old-%s-%d", keyFile, time.Now().Format("20060102-150405"), i)
 		}
 		if _, err := os.Stat(keyFile); err == nil {
+			chownLike(pending, keyFile) // 包括上次中断后补完的情况
 			if err := os.Rename(keyFile, backup); err != nil {
 				return err
 			}
@@ -203,6 +204,8 @@ func RotateKey(cfg Config) (RotateResult, error) {
 	if err := writeKeyFile(pending, key); err != nil {
 		return res, fmt.Errorf("写入新密钥失败：%w", err)
 	}
+	// 用 root 运行时，新密钥的属主与旧密钥相同，服务账号重启后仍能读取
+	chownLike(pending, cfg.Storage.KeyFile)
 	var fnErr error
 	err = st.Update(func(tx *bolt.Tx) error {
 		n, err := resealAll(tx, old, next)

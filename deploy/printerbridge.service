@@ -23,6 +23,26 @@ ProtectHome=true
 PrivateTmp=true
 ReadWritePaths=/var/lib/printerbridge /etc/printerbridge
 UMask=0077
+# 进一步隔离（systemd 232 以上；旧系统不认识的选项会被忽略并记录警告）
+CapabilityBoundingSet=
+AmbientCapabilities=
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+# AF_NETLINK：读取网卡列表（扫描本机网段、mDNS）
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
 
 [Install]
 WantedBy=multi-user.target

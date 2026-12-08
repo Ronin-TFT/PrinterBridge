@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/Ronin-TFT/PrinterBridge/internal/collector"
@@ -220,6 +221,7 @@ type Job struct {
 const (
 	RuleSupplyLow = "supply_low"
 	RuleOffline   = "offline"
+	RuleFault     = "fault" // 设备故障：卡纸、缺纸、机盖打开等
 )
 
 // Rule 是一条告警规则。
@@ -236,8 +238,15 @@ type Rule struct {
 	ChannelIDs  []string `json:"channel_ids"`
 	// Groups 限定规则适用的打印机分组（与打印机的“分组”完全相同才匹配）；为空表示所有打印机。
 	// 多条规则可以同时匹配一台打印机，各自独立告警和通知。
-	Groups   []string `json:"groups,omitempty"`
+	Groups []string `json:"groups,omitempty"`
+	// Faults 是 fault 规则关注的故障代码（model.AllFaults 的子集）；为空表示全部。
+	Faults   []string `json:"faults,omitempty"`
 	Revision uint64   `json:"revision"`
+}
+
+// WatchesFault 判断 fault 规则是否关注这种故障。
+func (r Rule) WatchesFault(code string) bool {
+	return len(r.Faults) == 0 || slices.Contains(r.Faults, code)
 }
 
 // AppliesTo 判断规则是否适用于这台打印机。
@@ -284,11 +293,25 @@ type AlertState struct {
 	AckNote     string    `json:"ack_note,omitempty"`
 	SnoozeUntil time.Time `json:"snooze_until,omitzero"`
 	SnoozedBy   string    `json:"snoozed_by,omitempty"`
+
+	// 抖动抑制：FlapWindow 内告警超过 maxFlaps 次后，新的告警和恢复不再发通知（界面照常显示），
+	// 直到安静满一个 FlapWindow。
+	FlapStart time.Time `json:"flap_start,omitzero"`
+	FlapCount int       `json:"flap_count,omitempty"`
+	Flapping  bool      `json:"flapping,omitempty"` // 本次告警因抖动没有发通知
+
+	// Evidence 是故障规则最近一次读到故障时完整读到设备状态的来源：这些来源都再次读到、且没有报告这种故障时才算解除
+	Evidence []string `json:"evidence,omitempty"`
+
+	// Unsent 是本次告警的告警通知没有发出（维护时段、发送失败等）的渠道：恢复时这些渠道也不发恢复通知。
+	// 之后该渠道收到过本次告警的提醒，就从这里移除。
+	Unsent []string `json:"unsent,omitempty"`
 }
 
 // clearHandling 清除确认和暂停（告警结束时调用）。
 func (s *AlertState) clearHandling() {
 	s.AckedAt, s.AckedBy, s.AckNote, s.SnoozeUntil, s.SnoozedBy = time.Time{}, "", "", time.Time{}, ""
+	s.Unsent = nil
 }
 
 // remindersMuted 判断此时是否不发提醒。

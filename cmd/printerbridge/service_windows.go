@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -40,7 +41,22 @@ func serviceLogDir(name string) string {
 	return filepath.Join(programData(), "PrinterBridge", "logs", name)
 }
 
+// inProgramFiles 判断程序是否位于 Program Files 下（默认只有管理员能修改）。
+func inProgramFiles(exe string) bool {
+	low := strings.ToLower(filepath.Clean(exe))
+	for _, env := range []string{"ProgramFiles", "ProgramFiles(x86)", "ProgramW6432"} {
+		if pf := os.Getenv(env); pf != "" && strings.HasPrefix(low, strings.ToLower(filepath.Clean(pf))+`\`) {
+			return true
+		}
+	}
+	return false
+}
+
 func protectDir(path, sddl string) error {
+	// 已存在的路径不能是链接（重解析点）：否则设置的是链接目标的权限
+	if fi, err := os.Lstat(path); err == nil && (fi.Mode()&os.ModeSymlink != 0 || fi.Mode()&os.ModeIrregular != 0 || !fi.IsDir()) {
+		return fmt.Errorf("%s 已存在但不是普通文件夹（可能是链接），请删除后重试", path)
+	}
 	if err := os.MkdirAll(path, 0o700); err != nil {
 		return err
 	}
@@ -52,8 +68,23 @@ func protectDir(path, sddl string) error {
 	if err != nil {
 		return err
 	}
-	return windows.SetNamedSecurityInfo(path, windows.SE_FILE_OBJECT,
-		windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, dacl, nil)
+	// 所有者也改为 Administrators：普通用户预先创建的目录，所有者仍可随时改回访问控制
+	admins, err := windows.CreateWellKnownSid(windows.WinBuiltinAdministratorsSid)
+	if err != nil {
+		return err
+	}
+	// 目录里已有的文件（可能是普通用户预先放置的）同样改为 Administrators 所有、受保护的访问控制
+	return filepath.WalkDir(path, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.Type()&(fs.ModeSymlink|fs.ModeIrregular) != 0 {
+			return fmt.Errorf("%s 是链接（重解析点），请删除后重试", p)
+		}
+		return windows.SetNamedSecurityInfo(p, windows.SE_FILE_OBJECT,
+			windows.OWNER_SECURITY_INFORMATION|windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION,
+			admins, nil, dacl, nil)
+	})
 }
 
 // serveDirs 返回网页服务需要读写的目录（配置、数据、主密钥、证书所在目录）。
@@ -112,6 +143,12 @@ func serviceInstall(name, role string, inner []string, stdout io.Writer) error {
 	if exe, err = filepath.EvalSymlinks(exe); err != nil {
 		return err
 	}
+	// 服务以 LocalSystem / LocalService 运行：程序文件必须放在普通用户不能修改的位置，
+	// 否则普通用户替换 exe 后，服务重启时就以服务账号权限运行他的程序
+	if !inProgramFiles(exe) {
+		pf := os.Getenv("ProgramFiles")
+		return fmt.Errorf("请先把 printerbridge.exe 复制到 %s\\PrinterBridge（普通用户不能修改的位置），再从那里运行 service install；当前位置：%s", pf, exe)
+	}
 	var dirs []string
 	if role == "serve" {
 		if dirs, err = serveDirs(inner); err != nil {
@@ -162,9 +199,6 @@ func serviceInstall(name, role string, inner []string, stdout io.Writer) error {
 		return fmt.Errorf("设置自动重启失败：%w", err)
 	}
 	fmt.Fprintf(stdout, "已安装服务 %s（%s，以 %s 运行）。\n程序：%s\n日志：%s\n", name, display, account, exe, serviceLogDir(name))
-	if pf := os.Getenv("ProgramFiles"); pf != "" && !strings.HasPrefix(strings.ToLower(exe), strings.ToLower(pf)+`\`) {
-		fmt.Fprintf(stdout, "提示：建议把 printerbridge.exe 放在 %s\\PrinterBridge 下（普通用户不能修改的位置），再重新安装服务。\n", pf)
-	}
 	fmt.Fprintf(stdout, "启动：printerbridge service start -name %s\n", name)
 	return nil
 }

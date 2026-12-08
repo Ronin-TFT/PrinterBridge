@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptrace"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -344,10 +345,14 @@ func Parse(a Attributes) *model.Printer {
 			p.Status = model.StatusStopped
 		}
 	}
-	for _, r := range a.Strings("printer-state-reasons") {
+	reasons := a.Strings("printer-state-reasons")
+	for _, r := range reasons {
 		if s := TranslateReason(r); s != "" {
 			p.Alerts = append(p.Alerts, s)
 		}
+	}
+	if len(reasons) > 0 { // 没有问题时打印机报告 "none"；完全没有这个属性说明读不到状态
+		p.AddFaultReport(model.SourceIPP, FaultsFromReasons(reasons))
 	}
 
 	names := a.Strings("marker-names")
@@ -459,6 +464,17 @@ var reasonNames = map[string]string{
 	"timed-out":                        "超时",
 	"interpreter-resource-unavailable": "解释器资源不足",
 	"user-intervention-required":       "需要人工处理",
+}
+
+// FaultsFromReasons 从 printer-state-reasons 得出故障代码（去重）。
+func FaultsFromReasons(reasons []string) []string {
+	var out []string
+	for _, r := range reasons {
+		if f := model.FaultFromReason(r); f != "" && !slices.Contains(out, f) {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 // TranslateReason 把 printer-state-reasons 关键字翻译为中文；"none" 返回空串，

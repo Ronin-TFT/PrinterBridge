@@ -55,6 +55,10 @@ type Supply struct {
 	Unit     string `json:"unit,omitempty"`
 }
 
+// ReasonsIncomplete 放在 Queue.Reasons 中，表示这次没有完整读到状态原因（读不到这个属性，或者
+// 太多被截断时丢了与故障有关的原因）。服务器据此不把“没有报告卡纸”当作卡纸已解除，也不显示它。
+const ReasonsIncomplete = "printerbridge-reasons-incomplete"
+
 // Queue 是一个本机打印队列的一次观测。
 type Queue struct {
 	Key         string   `json:"local_queue_key"`
@@ -269,7 +273,7 @@ func ValidateQueues(qs []Queue, ages map[string]int64) error {
 					return err
 				}
 			}
-			if s.Level < -3 || s.Level > 1<<30 || s.Capacity < -3 || s.Capacity > 1<<30 {
+			if !ValidLevel(s.Level) || !ValidLevel(s.Capacity) {
 				return fmt.Errorf("队列 %q 的耗材余量超出范围", q.Key)
 			}
 		}
@@ -362,4 +366,19 @@ func ModelFrom1284(id string) (mfg, mdl string) {
 		}
 	}
 	return mfg, mdl
+}
+
+// ValidLevel 判断耗材余量或容量是否在协议允许的范围内（-3 到 1<<30；负数是 Printer-MIB 的特殊值）。
+func ValidLevel(v int) bool { return v >= -3 && v <= 1<<30 }
+
+// levelUnknown 与 model.LevelUnknown 相同（这里不依赖 model 包）。
+const levelUnknown = -2
+
+// ClampLevel 把超出范围的余量或容量换成“未知”。客户端上报前使用：
+// 某个驱动返回的异常值不能让整份上报被服务器拒绝。
+func ClampLevel(v int) int {
+	if !ValidLevel(v) {
+		return levelUnknown
+	}
+	return v
 }

@@ -1,6 +1,7 @@
 package snmp
 
 import (
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -47,7 +48,11 @@ func Parse(v Vars) *model.Printer {
 	}
 
 	p.Status = parseStatus(v, dev)
-	p.Alerts = append(p.Alerts, DecodeErrorState(v.Bytes(OIDHrPrinterErrorCol+"."+dev))...)
+	errState := v.Bytes(OIDHrPrinterErrorCol + "." + dev)
+	p.Alerts = append(p.Alerts, DecodeErrorState(errState)...)
+	if _, ok := v[OIDHrPrinterErrorCol+"."+dev]; ok {
+		p.AddFaultReport(model.SourceSNMP, FaultsFromErrorState(errState))
+	}
 	p.Alerts = appendUnique(p.Alerts, alertDescriptions(v)...)
 	p.Supplies = parseSupplies(v)
 	return p
@@ -128,6 +133,24 @@ func DecodeErrorState(b []byte) []string {
 		byteIdx, bit := i/8, 7-uint(i%8)
 		if byteIdx < len(b) && b[byteIdx]&(1<<bit) != 0 {
 			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// errorStateFaults 是 hrPrinterDetectedErrorState 各位对应的故障代码（与 errorStateBits 同序，空串表示不算故障）。
+var errorStateFaults = []string{
+	"", model.FaultPaperEmpty, "", "", model.FaultDoorOpen, model.FaultJam, "", model.FaultService,
+	model.FaultTrayMissing, model.FaultTrayMissing, "", "", model.FaultOutputFull, model.FaultPaperEmpty, "",
+}
+
+// FaultsFromErrorState 从 hrPrinterDetectedErrorState 位图得出故障代码（去重，按位的顺序）。
+func FaultsFromErrorState(b []byte) []string {
+	var out []string
+	for i, f := range errorStateFaults {
+		byteIdx, bit := i/8, 7-uint(i%8)
+		if f != "" && byteIdx < len(b) && b[byteIdx]&(1<<bit) != 0 && !slices.Contains(out, f) {
+			out = append(out, f)
 		}
 	}
 	return out

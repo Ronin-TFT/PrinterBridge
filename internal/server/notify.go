@@ -18,6 +18,7 @@ import (
 	"slices"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -28,8 +29,10 @@ import (
 	"github.com/Ronin-TFT/PrinterBridge/internal/collector"
 )
 
-// 重试间隔：10 秒、1 分钟、5 分钟、30 分钟，之后每小时一次；24 小时后放弃。
-var retryDelays = []time.Duration{10 * time.Second, time.Minute, 5 * time.Minute, 30 * time.Minute, time.Hour}
+// 重试间隔：10 秒、1 分钟，之后每 5 分钟一次；24 小时后放弃。
+// 同一渠道的通知按顺序发送，后面的都等最早的一条：间隔不能太长，否则接收方恢复后还要等很久
+// （只有每个渠道最早的一条在重试，请求量很小）。
+var retryDelays = []time.Duration{10 * time.Second, time.Minute, 5 * time.Minute}
 
 // retryDelay 返回第 attempts 次失败后的重试间隔，加上 ±10% 的随机抖动：
 // 多个通知同时失败（如接收方短暂故障）时，重试不会在同一时刻一起涌向接收方。
@@ -391,6 +394,9 @@ func (a *App) dispatchDue(ctx context.Context) {
 					continue
 				}
 				cur.State, cur.LastError = DeliveryCancelled, reason
+				if err := markUnsent(tx, cur); err != nil {
+					return err
+				}
 				if err := saveDelivery(tx, cur); err != nil {
 					return err
 				}
@@ -567,6 +573,7 @@ func (a *App) deliver(ctx context.Context, d Delivery) (retryAt time.Time) {
 		ev       AlertEvent
 		suppress string // 非空：不再发送的原因
 		behind   bool   // 同一渠道还有更早创建、尚未发出的通知
+		batch    []batchItem
 	)
 	err := a.st.View(func(tx *bolt.Tx) error {
 		// 发送前再确认一次状态（可能已被“恢复”、确认、暂停或维护时段取消）
@@ -584,6 +591,9 @@ func (a *App) deliver(ctx context.Context, d Delivery) (retryAt time.Time) {
 			return err
 		}
 		suppress = suppressReason(tx, ev, a.now())
+		if suppress == "" && ch.Enabled && isIM(ch.Kind) {
+			batch = offlineBatch(tx, d, ev, a.now())
+		}
 		return nil
 	})
 	if d.State != DeliveryPending {
@@ -601,6 +611,9 @@ func (a *App) deliver(ctx context.Context, d Delivery) (retryAt time.Time) {
 				return nil
 			}
 			cur.State, cur.LastError = DeliveryCancelled, suppress
+			if err := markUnsent(tx, cur); err != nil {
+				return err
+			}
 			return saveDelivery(tx, cur)
 		})
 		return
@@ -622,7 +635,9 @@ func (a *App) deliver(ctx context.Context, d Delivery) (retryAt time.Time) {
 		}
 	}
 	var sendErr error
-	attempted := false // 真的向渠道发送了（不是因为过期、已删除、已停用而放弃）
+	gaveUp := false      // 放弃发送（之后这个渠道也不发恢复通知）
+	attempted := false   // 真的向渠道发送了（不是因为过期、已删除、已停用而放弃）
+	sendStart := a.now() // 发送途中被取消的通知：恢复事件在这之后创建
 	expired := a.now().Sub(d.CreatedAt) > deliveryExpiry
 	switch {
 	case expired:
@@ -634,7 +649,11 @@ func (a *App) deliver(ctx context.Context, d Delivery) (retryAt time.Time) {
 		sendErr = &sendError{msg: "通知渠道已停用"}
 	default:
 		sctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-		sendErr = a.sendChannel(sctx, ch, payloadFor(ev))
+		p := payloadFor(ev)
+		if len(batch) > 0 {
+			p.Message = batchMessage(ev, batch)
+		}
+		sendErr = a.sendChannel(sctx, ch, p)
 		cancel()
 		if ctx.Err() != nil {
 			return // 停机中，下次启动再发
@@ -660,6 +679,7 @@ func (a *App) deliver(ctx context.Context, d Delivery) (retryAt time.Time) {
 		}
 		if !retry || next.Sub(d.CreatedAt) > deliveryExpiry {
 			d.State = DeliveryFailed
+			gaveUp = true
 			a.met.delivered(kind, "failed")
 		} else {
 			d.NextAt = next
@@ -674,14 +694,123 @@ func (a *App) deliver(ctx context.Context, d Delivery) (retryAt time.Time) {
 				return err
 			}
 		}
+		if sendErr == nil {
+			// 合并发送的其他通知一并标记为已发出（无论这条本身此间是否被取消：文字已经发出去了）
+			for _, b := range batch {
+				var o Delivery
+				if getJSON(tx, bOutbox, b.id, &o) != nil || (o.State != DeliveryPending && o.State != DeliveryCancelled) {
+					continue
+				}
+				wasCancelled := o.State == DeliveryCancelled
+				o.Attempts++
+				o.State, o.SentAt, o.LastError = DeliverySent, now, ""
+				if err := saveDelivery(tx, o); err != nil {
+					return err
+				}
+				if wasCancelled {
+					if err := restoreRecovery(tx, o, sendStart, now); err != nil {
+						return err
+					}
+				}
+				if err := markReached(tx, o); err != nil {
+					return err
+				}
+			}
+			if err := markReached(tx, d); err != nil {
+				return err
+			}
+		}
 		var cur Delivery
-		if err := getJSON(tx, bOutbox, d.ID, &cur); err != nil || cur.State != DeliveryPending {
+		if err := getJSON(tx, bOutbox, d.ID, &cur); err != nil {
 			retryAt = time.Time{}
 			return nil
+		}
+		if cur.State != DeliveryPending {
+			retryAt = time.Time{}
+			if sendErr == nil && cur.State == DeliveryCancelled {
+				// 发送途中被取消（如告警恰好恢复），但消息其实已经发出：按已发出记录，并补上恢复通知
+				if err := saveDelivery(tx, d); err != nil {
+					return err
+				}
+				return restoreRecovery(tx, d, sendStart, now)
+			}
+			return nil
+		}
+		if gaveUp {
+			if err := markUnsent(tx, d); err != nil {
+				return err
+			}
 		}
 		return saveDelivery(tx, d)
 	})
 	return retryAt
+}
+
+// 大面积离线（如交换机或服务器自己的网络故障）时，群机器人每 3 秒只能发一条，几百台打印机的
+// 离线和恢复要发很久。同一渠道排在最前面的离线告警或恢复通知，连同紧随其后、同一类型的
+// 最多 batchMax 条合并成一条消息。Webhook 不合并（接收方按事件处理）。
+const (
+	batchMin = 3  // 后面至少有这么多条同类通知才合并
+	batchMax = 30 // 一条消息最多合并的通知数（群消息最长 imMaxText 字）
+)
+
+// batchTitleRoom 是群消息标题（如“【打印机告警·提醒】”）预留的字节数（imMaxText 按字节计）。
+const batchTitleRoom = 40
+
+type batchItem struct {
+	id   string
+	name string
+	ip   string
+}
+
+// offlineBatch 返回可以和 d 合并发送的其他待发通知（按创建顺序、连续的同类离线通知）。
+func offlineBatch(tx *bolt.Tx, d Delivery, ev AlertEvent, now time.Time) []batchItem {
+	if ev.RuleKind != RuleOffline || (ev.Kind != EventFiring && ev.Kind != EventRecovered) {
+		return nil
+	}
+	m, err := loadMaint(tx)
+	if err != nil {
+		return nil
+	}
+	var out []batchItem
+	prefix := append([]byte(d.ChannelID), 0)
+	c := tx.Bucket(bOutboxChan).Cursor()
+	for k, v := c.Seek(prefix); k != nil && bytes.HasPrefix(k, prefix) && len(out) < batchMax; k, v = c.Next() {
+		var o Delivery
+		if getJSON(tx, bOutbox, string(v), &o) != nil || o.State != DeliveryPending || o.ID == d.ID {
+			continue
+		}
+		var oe AlertEvent
+		if o.EventKind != ev.Kind || o.NextAt.After(now) || now.Sub(o.CreatedAt) > deliveryExpiry ||
+			findEvent(tx, o.EventID, &oe) != nil || oe.RuleKind != RuleOffline || suppressReasonIn(tx, oe, now, m) != "" {
+			break // 只合并紧随其后的同类通知，保持顺序
+		}
+		it := batchItem{id: o.ID, name: oe.PrinterName, ip: oe.PrinterIP}
+		// 只合并能完整放进一条群消息的（超长会被截断，截掉的打印机就收不到通知了）
+		if len(batchMessage(ev, append(out, it)))+batchTitleRoom > imMaxText {
+			break
+		}
+		out = append(out, it)
+	}
+	if len(out) < batchMin {
+		return nil
+	}
+	return out
+}
+
+// batchMessage 生成合并后的消息正文。
+func batchMessage(ev AlertEvent, batch []batchItem) string {
+	verb := "无法连接"
+	if ev.Kind == EventRecovered {
+		verb = "已恢复连接"
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "%d 台打印机%s：\n", len(batch)+1, verb)
+	fmt.Fprintf(&b, "%s（%s）", ev.PrinterName, ev.PrinterIP)
+	for _, it := range batch {
+		fmt.Fprintf(&b, "\n%s（%s）", it.name, it.ip)
+	}
+	return b.String()
 }
 
 // suppressReason 判断一条尚未发出的通知现在是否不该再发：
@@ -709,13 +838,93 @@ func suppressReasonIn(tx *bolt.Tx, ev AlertEvent, now time.Time, m maintSet) str
 			return "告警已暂停提醒"
 		}
 	}
-	if ev.RuleKind == RuleOffline {
+	if ev.RuleKind == RuleOffline || ev.RuleKind == RuleFault {
 		var rec PrinterRecord
 		if getJSON(tx, bPrinters, ev.PrinterID, &rec) == nil {
 			if m.covers(&rec, now) {
+				if ev.RuleKind == RuleFault {
+					return "处于维护时段，不发送故障通知"
+				}
 				return "处于维护时段，不发送离线通知"
 			}
 		}
 	}
 	return ""
+}
+
+// markUnsent 记录被取消的告警通知所在的渠道（见 AlertState.Unsent），恢复时不再为它发恢复通知。
+// markReached 在本次告警的告警或提醒通知送达某渠道后，把该渠道从 Unsent 中去掉：
+// 渠道恢复后收到过“仍无法连接”，恢复时也应收到恢复通知。
+func markReached(tx *bolt.Tx, d Delivery) error {
+	if (d.EventKind != EventFiring && d.EventKind != EventReminder) || d.EpisodeID == "" {
+		return nil
+	}
+	var ev AlertEvent
+	if findEvent(tx, d.EventID, &ev) != nil {
+		return nil
+	}
+	key := alertKey(ev.RuleID, ev.PrinterID, ev.Subject)
+	var st AlertState
+	if getJSON(tx, bAlerts, key, &st) != nil || st.EpisodeID != d.EpisodeID || !slices.Contains(st.Unsent, d.ChannelID) {
+		return nil
+	}
+	st.Unsent = slices.DeleteFunc(st.Unsent, func(c string) bool { return c == d.ChannelID })
+	return putJSON(tx, bAlerts, key, st)
+}
+
+// restoreRecovery 处理发送途中告警恢复的情况：恢复时这条告警通知还没发完，被取消了，恢复通知因此
+// 跳过了这个渠道（以为它没收到告警）；其实消息已经发出，现在为该渠道补建恢复通知。
+// 恢复事件和它的通知都在 since（开始发送）之后创建，只需从最新的记录往回查到 since。
+func restoreRecovery(tx *bolt.Tx, d Delivery, since, now time.Time) error {
+	if d.EventKind != EventFiring || d.EpisodeID == "" {
+		return nil
+	}
+	var ch Channel
+	if err := getJSON(tx, bChannels, d.ChannelID, &ch); err != nil || !ch.Enabled {
+		return nil
+	}
+	c := tx.Bucket(bEvents).Cursor()
+	for k, v := c.Last(); k != nil && !keyTime(k).Before(since); k, v = c.Prev() {
+		var ev AlertEvent
+		if jsonUnmarshal(v, &ev) != nil || ev.EpisodeID != d.EpisodeID || ev.Kind != EventRecovered {
+			continue
+		}
+		if hasDeliverySince(tx, ev.ID, d.ChannelID, since) {
+			return nil
+		}
+		return saveDelivery(tx, Delivery{
+			ID: newID("dl"), EventID: ev.ID, EpisodeID: ev.EpisodeID, EventKind: EventRecovered, RuleID: ev.RuleID,
+			ChannelID: d.ChannelID, State: DeliveryPending, NextAt: now, CreatedAt: now,
+		})
+	}
+	return nil
+}
+
+// hasDeliverySince 判断 since 之后是否已为该事件和渠道创建过通知。
+func hasDeliverySince(tx *bolt.Tx, eventID, channelID string, since time.Time) bool {
+	c := tx.Bucket(bOutboxTime).Cursor()
+	for k, v := c.Last(); k != nil && !keyTime(k).Before(since); k, v = c.Prev() {
+		var o Delivery
+		if getJSON(tx, bOutbox, string(v), &o) == nil && o.EventID == eventID && o.ChannelID == channelID {
+			return true
+		}
+	}
+	return false
+}
+
+func markUnsent(tx *bolt.Tx, d Delivery) error {
+	if d.EventKind != EventFiring || d.EpisodeID == "" {
+		return nil
+	}
+	var ev AlertEvent
+	if findEvent(tx, d.EventID, &ev) != nil {
+		return nil
+	}
+	key := alertKey(ev.RuleID, ev.PrinterID, ev.Subject)
+	var st AlertState
+	if getJSON(tx, bAlerts, key, &st) != nil || st.EpisodeID != d.EpisodeID || slices.Contains(st.Unsent, d.ChannelID) {
+		return nil
+	}
+	st.Unsent = append(st.Unsent, d.ChannelID)
+	return putJSON(tx, bAlerts, key, st)
 }

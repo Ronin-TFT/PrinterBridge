@@ -93,6 +93,15 @@ func (s *Store) path(name string) string { return filepath.Join(s.Dir, name) }
 
 // Init 创建状态目录（仅本人可访问）。
 func (s *Store) Init() error {
+	// 已经存在的目录必须属于当前账号：不改动别人的目录（如误把 -state-dir 写成 /etc 时用 root 运行）
+	if fi, err := os.Stat(s.Dir); err == nil {
+		if !fi.IsDir() {
+			return fmt.Errorf("状态目录 %s 不是文件夹", s.Dir)
+		}
+		if err := checkDirOwner(s.Dir, fi); err != nil {
+			return err
+		}
+	}
 	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
 		return fmt.Errorf("无法创建状态目录 %s：%w", s.Dir, err)
 	}

@@ -45,6 +45,9 @@ func Preflight(cfg Config, now time.Time) (PreflightReport, error) {
 			return r, fmt.Errorf("无法读取证书 %s：%w", cfg.Server.TLSCert, err)
 		}
 		add("HTTPS 证书：%s（到期 %s）", cfg.Server.TLSCert, ci.NotAfter.Local().Format("2006-01-02"))
+		if p := keyFileProblem(cfg.Server.TLSKey); p != "" {
+			warn("HTTPS 私钥 %s", p)
+		}
 		switch left := ci.NotAfter.Sub(now); {
 		case left <= 0:
 			return r, fmt.Errorf("HTTPS 证书已于 %s 过期，请运行 printerbridge cert renew", ci.NotAfter.Local().Format("2006-01-02"))
@@ -91,6 +94,9 @@ func Preflight(cfg Config, now time.Time) (PreflightReport, error) {
 	switch _, err := readKeyFile(key); {
 	case err == nil:
 		add("主密钥：%s", key)
+		if p := keyFileProblem(key); p != "" {
+			warn("主密钥 %s", p)
+		}
 	case errors.Is(err, os.ErrNotExist) && dbExists:
 		return r, fmt.Errorf("已有数据库 %s，但找不到主密钥 %s：请从备份恢复主密钥，否则已保存的密码和通知地址无法解密", db, key)
 	case errors.Is(err, os.ErrNotExist):

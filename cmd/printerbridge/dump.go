@@ -6,7 +6,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 	"time"
 
@@ -68,7 +67,7 @@ func cmdDump(ctx context.Context, args []string, stderr io.Writer) error {
 			n := snmp.Redact(v, types, ippIDs)
 			fmt.Fprintf(stderr, "已脱敏 %d 项（序列号、主机名、位置、联系人，以及文本中的 IP、MAC、网址主机名）。\n", n)
 		}
-		f, err := os.Create(base)
+		f, err := createOutput(base)
 		if err != nil {
 			return err
 		}
@@ -88,7 +87,7 @@ func cmdDump(ctx context.Context, args []string, stderr io.Writer) error {
 		}
 		ippPath := strings.TrimSuffix(base, ".snmprec") + ".ipp.json"
 		b, _ := json.MarshalIndent(ippAttrs, "", "  ")
-		if err := os.WriteFile(ippPath, b, 0o644); err != nil {
+		if err := writeOutput(ippPath, b); err != nil {
 			return err
 		}
 		fmt.Fprintf(stderr, "IPP 数据已写入 %s\n", ippPath)

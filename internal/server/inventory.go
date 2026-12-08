@@ -1,6 +1,7 @@
 package server
 
 import (
+	"sort"
 	"strings"
 	"time"
 
@@ -173,6 +174,11 @@ type slotUpdate struct {
 // ApplySnapshot 把一次成功采集写入记录：更新耗材位置、检测更换，返回需要记入历史的读数。
 // 调用方负责身份检查（见 IdentityConflict）。
 func ApplySnapshot(rec *PrinterRecord, snap *model.Printer, now time.Time) []slotUpdate {
+	// 正常打印机的耗材不会超过几十个；异常设备报告大量耗材时只保留前 MaxSlots 个，
+	// 避免位置和历史无限增长、匹配耗时（平方级）拖住数据库写事务
+	if len(snap.Supplies) > MaxSlots {
+		snap.Supplies = snap.Supplies[:MaxSlots:MaxSlots]
+	}
 	idx := MatchSlots(rec.Slots, snap.Supplies)
 	for i := range rec.Slots {
 		rec.Slots[i].Present = false
@@ -224,6 +230,44 @@ func ApplySnapshot(rec *PrinterRecord, snap *model.Printer, now time.Time) []slo
 	rec.Latest = snap
 	rec.DataQuality = DataQuality(snap)
 	return ups
+}
+
+// MaxSlots 是一台打印机最多保留的耗材位置数。打印机（或被入侵的客户端）每次报告不同的耗材名称时，
+// 位置会不断增加；超过上限时删除最久没出现的位置。
+const MaxSlots = 64
+
+// PruneSlots 在位置数超过 MaxSlots 时删除这次没出现、缺席次数最多的位置，返回被删除的位置 ID，
+// 调用方负责删除它们的历史。这次出现的位置永不删除。
+func PruneSlots(rec *PrinterRecord) []string {
+	if len(rec.Slots) <= MaxSlots {
+		return nil
+	}
+	var absent []int
+	for i, sl := range rec.Slots {
+		if !sl.Present {
+			absent = append(absent, i)
+		}
+	}
+	// 缺席次数多的先删；相同时先删较早加入的
+	sort.SliceStable(absent, func(a, b int) bool { return rec.Slots[absent[a]].Missing > rec.Slots[absent[b]].Missing })
+	n := len(rec.Slots) - MaxSlots
+	if n > len(absent) {
+		n = len(absent)
+	}
+	drop := map[int]bool{}
+	var ids []string
+	for _, i := range absent[:n] {
+		drop[i] = true
+		ids = append(ids, rec.Slots[i].ID)
+	}
+	kept := rec.Slots[:0]
+	for i, sl := range rec.Slots {
+		if !drop[i] {
+			kept = append(kept, sl)
+		}
+	}
+	rec.Slots = kept
+	return ids
 }
 
 // IdentityConflict 判断同一地址上是否换成了另一台设备（双方都有序列号且不同）。

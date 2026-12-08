@@ -46,7 +46,7 @@ export async function pageSettings(view) {
         if (!t.replaced_by && !t.expired) {
           rot = h("button", {}, "更换");
           rot.addEventListener("click", async () => {
-            if (!(await ask({ title: "更换令牌", body: `更换令牌“${t.name}”？\n会生成一个同名、同权限的新令牌；旧令牌在 24 小时后失效，这期间新旧令牌都能用，请尽快把脚本改为新令牌。`, ok: "更换" }))) return;
+            if (!(await ask({ title: "更换令牌", body: `更换令牌“${t.name}”？\n会生成一个同名、同权限的新令牌；旧令牌在 24 小时后失效，这期间新旧令牌都能用，请尽快把脚本改为新令牌。\n如果令牌已经泄露，请不要更换，直接“吊销”，让它立即失效。`, ok: "更换" }))) return;
             try {
               const r = await act(rot, () => post(`/tokens/${t.id}/rotate`, { overlap_hours: 24 }));
               showToken("新令牌已生成，旧令牌将于 " + fmtTime(r.old.expires_at) + " 失效。", r);

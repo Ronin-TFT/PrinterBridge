@@ -1,4 +1,4 @@
-import { chip, fmtTime, h, panel } from "./ui.js";
+import { RULEKIND, chip, fmtTime, h, panel } from "./ui.js";
 
 // 告警的处理状态（确认、暂停、维护中）
 export function handlingChips(a) {
@@ -50,8 +50,8 @@ export function setupPanel(sc, compact) {
     [sc.rules_notifying > 0, "在告警规则里勾选这个渠道",
       sc.rules_enabled ? `${sc.rules_notifying}/${sc.rules_enabled} 条启用的规则会发通知` : "没有启用的规则",
       [h("a", { href: "#/alerts" }, "到“告警”页编辑规则"), "（教程第 4.3 节）"]],
-    [sc.printers > (sc.printers_pending || 0) && sc.uncovered === 0, "每台打印机离线、耗材不足时都有人收到通知",
-      [sc.uncovered ? [["offline", "离线"], ["supply_low", "耗材不足"]].filter(([k]) => (sc.uncovered_kinds || {})[k])
+    [sc.printers > (sc.printers_pending || 0) && sc.uncovered === 0, "每台打印机离线、耗材不足、出故障时都有人收到通知",
+      [sc.uncovered ? [["offline", "离线"], ["supply_low", "耗材不足"], ["fault", "出故障"]].filter(([k]) => (sc.uncovered_kinds || {})[k])
         .map(([k, t]) => `${sc.uncovered_kinds[k]} 台${t}时不会通知`).join("，")
         : (sc.printers > (sc.printers_pending || 0) ? "已批准的打印机全部覆盖" : ""),
       sc.printers_pending ? `${sc.printers_pending} 个客户端队列待批准，批准前不会告警` : ""].filter(Boolean).join("；"),
@@ -83,7 +83,7 @@ export function coveragePanel(p, rules, channels, maint) {
   for (const r of rules) {
     const applies = !(r.groups || []).length || r.groups.includes(p.group || "");
     if (!applies) continue;
-    const kind = r.kind === "supply_low" ? "耗材不足" : "离线";
+    const kind = (RULEKIND[r.kind] || [, r.kind])[1];
     if (!r.enabled) { silent.push(`规则“${r.name}”（${kind}）已停用`); continue; }
     const { ok, why } = ruleReach(r, channels);
     rows.push(h("tr", {}, h("td", {}, r.name, h("div", { class: "small muted" }, kind)),
@@ -91,11 +91,11 @@ export function coveragePanel(p, rules, channels, maint) {
         why.length ? h("div", { class: "small muted" }, why.join("；")) : null)));
   }
   const applies = (r) => r.enabled && (!(r.groups || []).length || r.groups.includes(p.group || ""));
-  const silentKinds = [["offline", "离线"], ["supply_low", "耗材不足"]]
+  const silentKinds = [["offline", "离线"], ["supply_low", "耗材不足"], ["fault", "卡纸缺纸等故障"]]
     .filter(([k]) => !rules.some((r) => r.kind === k && applies(r) && ruleReach(r, channels).ok.length)).map(([, t]) => t);
   const other = rules.filter((r) => r.enabled && (r.groups || []).length && !r.groups.includes(p.group || ""));
   const notes = [];
-  if (silentKinds.length) notes.push(h("div", { class: silentKinds.length === 2 ? "notice bad" : "notice" },
+  if (silentKinds.length) notes.push(h("div", { class: silentKinds.length === 3 ? "notice bad" : "notice" },
     `这台打印机${silentKinds.join("、")}时不会发出通知。`,
     other.length ? ` 有 ${other.length} 条规则只适用于其他分组（${other.slice(0, 3).map((r) => r.groups.join("、")).join("；")}），这台打印机${groupTxt}。` : "",
     " ", h("a", { href: "#/alerts" }, "检查告警规则")));

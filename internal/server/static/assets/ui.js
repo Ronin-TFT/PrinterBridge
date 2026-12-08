@@ -123,6 +123,11 @@ export const JOBSTATE = {
 };
 export const JOBKIND = { scan: "扫描", poll: "轮询", channel_test: "测试通知" };
 export const DELIV = { pending: ["待发送", "warn"], sent: ["已发送", "ok"], failed: ["失败", "bad"], cancelled: ["已取消", ""] };
+// 告警规则类型（短名称、完整名称）
+export const RULEKIND = { supply_low: ["耗材", "耗材不足"], offline: ["离线", "离线"], fault: ["故障", "设备故障"] };
+// 设备故障类型（与服务端 model.AllFaults 同序）；默认规则关注前四种
+export const FAULTS = [["jam", "卡纸"], ["paper_empty", "缺纸"], ["door_open", "机盖打开"], ["service", "需要维修"],
+  ["tray_missing", "纸盒缺失"], ["output_full", "出纸盒已满"], ["waste_full", "废粉/废墨已满"]];
 export const EVENT = { firing: ["告警", "bad"], reminder: ["提醒", "warn"], recovered: ["恢复", "ok"], test: ["测试", ""] };
 
 // 界面上显示的地址：客户端队列显示“客户端队列 名称”，不显示内部键

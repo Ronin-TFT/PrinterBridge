@@ -232,6 +232,10 @@ func (a *App) ingestTx(tx *bolt.Tx, obs Observation) (events int, enteredReview 
 		rec.AgentFreshAt = obs.At
 	}
 	var ups []slotUpdate
+	var fo *faultObs
+	if !obs.FromScan {
+		fo = &faultObs{} // 轮询：默认没有可用的设备状态（离线、等待确认身份等）
+	}
 	switch {
 	case primaryOK:
 		rec.FailureCount, rec.LastError = 0, ""
@@ -268,8 +272,16 @@ func (a *App) ingestTx(tx *bolt.Tx, obs Observation) (events int, enteredReview 
 				return 0, false, err
 			}
 			ups = ApplySnapshot(rec, snap, obs.At)
+			if fo != nil && DataQuality(snap) != QualityDetectedOnly {
+				fo.known, fo.faults, fo.reports = true, snap.Faults, snap.FaultReports
+			}
 			for _, u := range ups {
 				if err := addHistory(tx, rec.ID, u.SlotID, u.Point); err != nil {
+					return 0, false, err
+				}
+			}
+			for _, id := range PruneSlots(rec) {
+				if err := deleteSlotHistory(tx, rec.ID, id); err != nil {
 					return 0, false, err
 				}
 			}
@@ -300,6 +312,6 @@ func (a *App) ingestTx(tx *bolt.Tx, obs Observation) (events int, enteredReview 
 	}
 	// 扫描只报告“找到了”，没找到不代表离线，所以离线规则只看轮询结果
 	evalOffline := !obs.FromScan
-	events, err = a.evaluate(tx, rec, failed, evalOffline, ups, obs.At)
+	events, err = a.evaluate(tx, rec, failed, evalOffline, ups, fo, obs.At)
 	return events, false, err
 }

@@ -125,8 +125,8 @@ func TestRetryDelayJitter(t *testing.T) {
 	if len(seen) < 2 {
 		t.Fatal("重试间隔应有随机抖动")
 	}
-	if d := retryDelay(99); d < 54*time.Minute || d > 66*time.Minute {
-		t.Fatalf("之后每小时一次：%s", d)
+	if d := retryDelay(99); d < 270*time.Second || d > 330*time.Second {
+		t.Fatalf("之后每 5 分钟一次：%s", d)
 	}
 }
 

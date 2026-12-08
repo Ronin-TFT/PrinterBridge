@@ -1,6 +1,7 @@
 package server
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -196,5 +197,39 @@ func TestDataQuality(t *testing.T) {
 	}
 	if q := DataQuality(&model.Printer{}); q != QualityDetectedOnly {
 		t.Fatalf("没有数据来源应为 detected_only：%s", q)
+	}
+}
+
+// 每次报告不同耗材名称时位置数有上限，这次出现的位置不会被删。
+func TestPruneSlotsBounded(t *testing.T) {
+	rec := &PrinterRecord{}
+	now := time.Now()
+	for i := 0; i < MaxSlots*3; i++ {
+		snap := &model.Printer{Supplies: []model.Supply{{Name: fmt.Sprintf("toner-%d", i), Type: "toner", Color: fmt.Sprintf("c%d", i), Percent: 50}}}
+		ApplySnapshot(rec, snap, now)
+		PruneSlots(rec)
+		if len(rec.Slots) > MaxSlots {
+			t.Fatalf("slots = %d after %d reports", len(rec.Slots), i+1)
+		}
+		found := false
+		for _, sl := range rec.Slots {
+			found = found || (sl.Present && sl.Name == fmt.Sprintf("toner-%d", i))
+		}
+		if !found {
+			t.Fatalf("current supply pruned at %d", i)
+		}
+	}
+}
+
+// 一次报告大量耗材时只保留 MaxSlots 个。
+func TestApplySnapshotCapsSupplies(t *testing.T) {
+	rec := &PrinterRecord{}
+	var sup []model.Supply
+	for i := 0; i < MaxSlots*4; i++ {
+		sup = append(sup, model.Supply{Name: fmt.Sprintf("x%d", i), Type: "toner", Color: fmt.Sprintf("c%d", i), Percent: 10})
+	}
+	ApplySnapshot(rec, &model.Printer{Supplies: sup}, time.Now())
+	if len(rec.Slots) > MaxSlots {
+		t.Fatalf("slots = %d", len(rec.Slots))
 	}
 }

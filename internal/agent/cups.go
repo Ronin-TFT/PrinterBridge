@@ -10,12 +10,14 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/Ronin-TFT/PrinterBridge/internal/agentproto"
 	"github.com/Ronin-TFT/PrinterBridge/internal/collector/ipp"
+	"github.com/Ronin-TFT/PrinterBridge/internal/model"
 	"github.com/Ronin-TFT/PrinterBridge/internal/netpolicy"
 )
 
@@ -197,8 +199,25 @@ func cupsQueue(a ipp.Attributes) (agentproto.Queue, bool) {
 			q.Status = agentproto.StatusStopped
 		}
 	}
-	for _, r := range a.Strings("printer-state-reasons") {
-		if r == "none" || r == "" || len(q.Reasons) >= agentproto.MaxReasons {
+	reasons := slices.Clone(a.Strings("printer-state-reasons"))
+	// 与故障有关的原因排在前面，超过上限时先丢别的；丢了故障原因或读不到这个属性时加上不完整标记
+	isFault := func(r string) bool { return model.FaultFromReason(r) != "" }
+	slices.SortStableFunc(reasons, func(x, y string) int {
+		switch {
+		case isFault(x) == isFault(y):
+			return 0
+		case isFault(x):
+			return -1
+		}
+		return 1
+	})
+	incomplete := len(reasons) == 0
+	for _, r := range reasons {
+		if r == "none" || r == "" {
+			continue
+		}
+		if len(q.Reasons) >= agentproto.MaxReasons-1 { // 留一个位置给不完整标记
+			incomplete = incomplete || isFault(r)
 			continue
 		}
 		q.Reasons = append(q.Reasons, clip(r, 128))
@@ -207,13 +226,16 @@ func cupsQueue(a ipp.Attributes) (agentproto.Queue, bool) {
 			q.Status = agentproto.StatusOffline
 		}
 	}
+	if incomplete {
+		q.Reasons = append(q.Reasons, agentproto.ReasonsIncomplete)
+	}
 	p := ipp.Parse(a)
 	for _, s := range p.Supplies {
 		if len(q.Supplies) >= agentproto.MaxSupplies {
 			break
 		}
 		q.Supplies = append(q.Supplies, agentproto.Supply{Name: clip(s.Name, 128), Color: clip(s.Color, 32), Type: clip(s.Type, 32),
-			Level: s.Level, Capacity: s.Capacity, Unit: s.Unit})
+			Level: agentproto.ClampLevel(s.Level), Capacity: agentproto.ClampLevel(s.Capacity), Unit: s.Unit})
 	}
 	q.SuppliesComplete = ipp.MarkerInventoryComplete(a) && len(q.Supplies) == len(p.Supplies)
 	return q, true

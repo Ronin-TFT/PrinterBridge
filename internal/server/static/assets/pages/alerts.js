@@ -1,7 +1,7 @@
 import { del, get, post, put } from "../api.js";
 import { me, reload } from "../core.js";
 import { WEEK, groupsText, handlingChips, notifyCell, ruleReach, setupPanel, splitGroups } from "../notify.js";
-import { EVENT, act, append, ask, chip, durSelect, field, fmtTime, h, panel, quiet, showErr, toast, tzToISO, tzWall } from "../ui.js";
+import { EVENT, FAULTS, RULEKIND, act, append, ask, chip, durSelect, field, fmtTime, h, panel, quiet, showErr, toast, tzToISO, tzWall } from "../ui.js";
 
 // ---------- 告警 ----------
 export async function pageAlerts(view) {
@@ -59,7 +59,7 @@ export async function pageAlerts(view) {
         h("td", {}, h("a", { href: "#/printers/" + a.printer_id }, a.printer_name || a.printer_ip),
           h("div", { class: "small muted" }, [a.printer_ip, a.printer_group].filter(Boolean).join(" · "))),
         h("td", {}, a.rule_name, a.subject_name ? " · " + a.subject_name : ""),
-        h("td", {}, a.rule_kind === "supply_low" ? a.value + "%" : `连续 ${a.value} 次失败`),
+        h("td", {}, a.rule_kind === "supply_low" ? a.value + "%" : a.rule_kind === "fault" ? "未处理" : `连续 ${a.value} 次失败`),
         h("td", { class: "small muted" }, fmtTime(a.fired_at)),
         admin ? h("td", {}, notifyCell(a)) : null,
         h("td", {}, h("div", { class: "row" }, handlingChips(a)),
@@ -77,7 +77,8 @@ export async function pageAlerts(view) {
   // 规则
   function ruleForm(r, onDone) {
     const kind = r ? r.kind : "supply_low";
-    const kindSel = h("select", { "data-field": "kind",}, h("option", { value: "supply_low" }, "耗材余量不足"), h("option", { value: "offline" }, "打印机离线"));
+    const kindSel = h("select", { "data-field": "kind" }, h("option", { value: "supply_low" }, "耗材余量不足"), h("option", { value: "offline" }, "打印机离线"),
+      h("option", { value: "fault" }, "设备故障（卡纸、缺纸等）"));
     const name = h("input", { "data-field": "name", value: r ? r.name : "", required: true, placeholder: "如 行政楼打印机离线" });
     const enabled = h("input", { type: "checkbox", checked: r ? r.enabled : true });
     const th = h("input", { "data-field": "threshold", type: "number", min: 0, max: 99, value: r ? r.threshold : 15 });
@@ -92,11 +93,26 @@ export async function pageAlerts(view) {
       return { cb, label: h("label", { class: "c" }, cb, c.name) };
     });
     const lowBox = h("div", {}, field("余量低于等于（%）时告警", th), field("余量回到（%）以上时恢复", cl));
+    const watched = r && r.kind === "fault" ? r.faults || [] : ["jam", "paper_empty", "door_open", "service"];
+    const allFaults = r && r.kind === "fault" && !watched.length; // 旧规则没有列出 = 全部
+    const fcs = FAULTS.map(([v, t]) => {
+      const cb = h("input", { type: "checkbox", value: v, checked: allFaults || watched.includes(v) });
+      return { cb, label: h("label", { class: "c" }, cb, t) };
+    });
+    const faultBox = h("div", { class: "f", "data-field": "faults" },
+      h("span", {}, "关注的故障"),
+      h("div", { class: "faults" }, fcs.map((x) => x.label)),
+      h("p", { class: "small muted" }, "读到这些故障时告警，故障解除后恢复。连不上打印机时由离线规则负责，这里不会误报为“已解除”。"));
     const forLabel = h("span", {});
     const sync = () => {
-      const low = (r ? kind : kindSel.value) === "supply_low";
-      lowBox.hidden = !low;
-      forLabel.textContent = low ? "连续几次采集满足才告警" : "连续失败几次判定离线";
+      const k = r ? kind : kindSel.value;
+      lowBox.hidden = k !== "supply_low";
+      name.placeholder = { supply_low: "如 行政楼耗材不足", offline: "如 行政楼打印机离线", fault: "如 行政楼卡纸缺纸" }[k];
+      // 隐藏的输入框仍会做表单校验（如恢复线 min=1）：不用时禁用，避免挡住其他类型规则的保存
+      th.disabled = cl.disabled = k !== "supply_low";
+      faultBox.hidden = k !== "fault";
+      for (const x of fcs) x.cb.disabled = k !== "fault";
+      forLabel.textContent = { supply_low: "连续几次采集满足才告警", offline: "连续失败几次判定离线", fault: "连续几次读到故障才告警（每次轮询读一次）" }[k];
     };
     kindSel.addEventListener("change", sync);
     const err = h("div", { class: "err" });
@@ -106,7 +122,7 @@ export async function pageAlerts(view) {
       : h("p", { class: "small muted" }, "还没有通知渠道，告警只会显示在这里。", h("a", { href: "#/channels" }, "添加通知渠道"));
     const form = h("form", { class: "form" },
       r ? null : field("类型", kindSel),
-      field("名称", name), lowBox,
+      field("名称", name), lowBox, faultBox,
       h("label", { class: "f" }, forLabel, forN),
       field("持续告警时重复提醒", rep),
       field("适用的分组", grp, groupHint),
@@ -122,7 +138,9 @@ export async function pageAlerts(view) {
         name: name.value, enabled: enabled.checked, threshold: +th.value, clear: +cl.value, for_samples: +forN.value,
         repeat_every: rep.value === "0" ? "" : rep.value, recovery: rec.checked, groups: splitGroups(grp.value),
         channel_ids: chs.filter((x) => x.cb.checked).map((x) => x.cb.value),
+        faults: fcs.filter((x) => x.cb.checked).map((x) => x.cb.value),
       };
+      if ((r ? kind : kindSel.value) === "fault" && !body.faults.length) return showErr(err, Object.assign(new Error("请至少选择一种故障"), { field: "faults" }));
       try {
         if (r) await act(btn, () => put("/rules/" + r.id, Object.assign(body, { revision: r.revision })), "已保存");
         else await act(btn, () => post("/rules", Object.assign(body, { kind: kindSel.value })), "已添加");
@@ -132,7 +150,9 @@ export async function pageAlerts(view) {
     return h("div", {}, form, err);
   }
   function ruleRow(r) {
-    const desc = [r.kind === "supply_low" ? `余量 ≤ ${r.threshold}% 告警，≥ ${r.clear}% 恢复` : `连续 ${r.for_samples} 次连不上`,
+    const faultText = () => (r.faults || []).length ? FAULTS.filter(([v]) => r.faults.includes(v)).map(([, t]) => t).join("、") : "全部故障";
+    const desc = [r.kind === "supply_low" ? `余量 ≤ ${r.threshold}% 告警，≥ ${r.clear}% 恢复`
+      : r.kind === "fault" ? `${faultText()}，连续 ${r.for_samples} 次读到告警` : `连续 ${r.for_samples} 次连不上`,
       groupsText(r.groups),
       (r.channel_ids || []).length ? `发送到 ${r.channel_ids.length} 个渠道` : "不发通知"].join(" · ");
     const reachR = ruleReach(r, channels);
@@ -143,7 +163,7 @@ export async function pageAlerts(view) {
     const edit = h("button", {}, "编辑");
     const rm = h("button", { class: "danger" }, "删除");
     const row = h("tr", {}, h("td", {}, r.name, r.enabled ? null : h("div", {}, chip("已停用"))),
-      h("td", {}, r.kind === "supply_low" ? "耗材" : "离线"), h("td", { class: "small" }, desc, warnR),
+      h("td", {}, (RULEKIND[r.kind] || [r.kind])[0]), h("td", { class: "small" }, desc, warnR),
       admin ? h("td", {}, h("div", { class: "row" }, edit, rm)) : null);
     edit.addEventListener("click", () => { row.after(h("tr", {}, h("td", { colspan: 4 }, ruleForm(r, reload)))); edit.disabled = true; });
     rm.addEventListener("click", async () => {
@@ -221,7 +241,7 @@ export async function pageAlerts(view) {
     return row;
   }
   const maintBox = panel(h("h2", {}, "维护时段"),
-    h("p", { class: "small muted" }, "例如教室晚上和周末断电。时段内打印机连不上不算离线、不发离线通知；已有的离线告警不再提醒，连上后照常恢复。耗材告警不受影响。"),
+    h("p", { class: "small muted" }, "例如教室晚上和周末断电。时段内打印机连不上不算离线，读到的卡纸、缺纸等故障也不计入，都不发通知；已有的离线、故障告警不再提醒，时段结束后照常恢复。耗材告警不受影响。"),
     maint.length ? h("div", { class: "scroll" }, h("table", {}, maint.map(maintRow))) : h("p", { class: "muted" }, "还没有维护时段。"),
     admin ? h("details", {}, h("summary", {}, "添加维护时段"), maintForm(null, reload)) : null);
 

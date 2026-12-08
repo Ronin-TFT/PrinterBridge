@@ -315,7 +315,7 @@ func (a *App) setupCheck() (setupCheck, error) {
 				}
 			}
 			missing := false
-			for _, k := range []string{RuleOffline, RuleSupplyLow} {
+			for _, k := range []string{RuleOffline, RuleSupplyLow, RuleFault} {
 				if !covered[k] {
 					c.UncoveredKinds[k]++
 					missing = true

@@ -53,12 +53,14 @@ type App struct {
 	gate           authGate       // 凭据使用的闸门：失败锁定、策略修改时取消进行中的请求
 	lastExpiry     time.Time      // 上次检查过期读数的时间（只在计划任务协程中使用）
 
-	logins  *loginLimiter
-	hashSem chan struct{} // 限制同时计算的密码哈希数，防止登录请求耗尽 CPU
-	webhook *http.Client
-	imMu    sync.Mutex
-	maint   maintState           // 最近一次清理的结果
-	imLast  map[string]time.Time // 每个群机器人上次发送的时间（发件箱和“发送测试”共用，受 imMu 保护）
+	logins    *loginLimiter
+	hashSem   chan struct{} // 限制同时计算的密码哈希数，防止登录请求耗尽 CPU
+	exports   chan struct{} // 限制令牌同时进行的历史导出数，防止反复导出耗尽内存和 CPU
+	exportsBy sync.Map      // 正在导出的用户或令牌（每个同时只能一个）
+	webhook   *http.Client
+	imMu      sync.Mutex
+	maint     maintState           // 最近一次清理的结果
+	imLast    map[string]time.Time // 每个群机器人上次发送的时间（发件箱和“发送测试”共用，受 imMu 保护）
 
 	agentLim *rateLimiter // 客户端接口限流
 	serverFP string       // HTTPS 证书公钥指纹（sha256:…），客户端注册时可用来固定服务器
@@ -103,7 +105,7 @@ func New(cfg Config, o Options) (*App, error) {
 		main:    jobLane{name: "main", wake: make(chan struct{}, 1)},
 		express: jobLane{name: "express", wake: make(chan struct{}, 1)},
 		notify:  make(chan struct{}, 1), devBusy: map[string]chan struct{}{},
-		logins: newLoginLimiter(), hashSem: make(chan struct{}, 2),
+		logins: newLoginLimiter(), hashSem: make(chan struct{}, 2), exports: make(chan struct{}, 4),
 		webhook: newWebhookClient(nil), agentLim: newRateLimiter(), met: newMetrics(),
 	}
 	if a.dev == nil {
@@ -165,6 +167,11 @@ func (a *App) init() error {
 	}
 	a.sec = sec
 	warnDataDirACL(a.log, a.cfg.Storage.DataDir, a.cfg.Storage.KeyFile)
+	for _, f := range []string{a.cfg.Storage.KeyFile, a.cfg.Server.TLSKey} {
+		if p := keyFileProblem(f); p != "" {
+			a.log.Warn("密钥文件权限过宽：" + p)
+		}
+	}
 	now := a.now()
 	var hasUsers bool
 	err = a.st.Update(func(tx *bolt.Tx) error {
@@ -191,6 +198,9 @@ func (a *App) init() error {
 			}
 		} else if err != nil {
 			return err
+		}
+		if err := migrateFaultRule(tx, now); err != nil {
+			return fmt.Errorf("添加设备故障规则失败：%w", err)
 		}
 		if err := a.migrateCredentials(tx, now); err != nil {
 			return fmt.Errorf("迁移 SNMP 设置到凭据失败：%w", err)

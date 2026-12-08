@@ -122,26 +122,30 @@ func (s *Supply) ComputePercent() {
 
 // Printer 是一台打印机的完整快照。
 type Printer struct {
-	IP           string    `json:"ip"`
-	MAC          string    `json:"mac,omitempty"`
-	Hostname     string    `json:"hostname,omitempty"`
-	Vendor       string    `json:"vendor,omitempty"`
-	VendorZH     string    `json:"vendor_zh,omitempty"`
-	Profile      string    `json:"profile,omitempty"` // 命中的品牌适配规则 ID
-	SysObjectID  string    `json:"sys_object_id,omitempty"`
-	Description  string    `json:"description,omitempty"` // sysDescr 或 IPP printer-info
-	Model        string    `json:"model,omitempty"`
-	Serial       string    `json:"serial,omitempty"`
-	Location     string    `json:"location,omitempty"`
-	Status       Status    `json:"status"`
-	Alerts       []string  `json:"alerts,omitempty"`     // 显示用（经过品牌规则和翻译）
-	RawAlerts    []string  `json:"raw_alerts,omitempty"` // 原始告警；品牌规则每次都从这里重新生成 Alerts
-	PageCount    int64     `json:"page_count,omitempty"`
-	Supplies     []Supply  `json:"supplies,omitempty"`
-	Sources      []Source  `json:"sources"`
-	OpenPorts    []int     `json:"open_ports,omitempty"`
-	CollectedAt  time.Time `json:"collected_at"`
-	CollectError string    `json:"collect_error,omitempty"`
+	IP          string   `json:"ip"`
+	MAC         string   `json:"mac,omitempty"`
+	Hostname    string   `json:"hostname,omitempty"`
+	Vendor      string   `json:"vendor,omitempty"`
+	VendorZH    string   `json:"vendor_zh,omitempty"`
+	Profile     string   `json:"profile,omitempty"` // 命中的品牌适配规则 ID
+	SysObjectID string   `json:"sys_object_id,omitempty"`
+	Description string   `json:"description,omitempty"` // sysDescr 或 IPP printer-info
+	Model       string   `json:"model,omitempty"`
+	Serial      string   `json:"serial,omitempty"`
+	Location    string   `json:"location,omitempty"`
+	Status      Status   `json:"status"`
+	Alerts      []string `json:"alerts,omitempty"`     // 显示用（经过品牌规则和翻译）
+	RawAlerts   []string `json:"raw_alerts,omitempty"` // 原始告警；品牌规则每次都从这里重新生成 Alerts
+	Faults      []string `json:"faults,omitempty"`     // 设备故障代码（见 fault.go），供故障告警规则使用
+	// FaultReports 是各来源完整读到的故障状态（没有完整读到的来源不在其中）：某种故障是否已解除，
+	// 要看之前报告过它的来源这次是否都完整读到、且不再报告
+	FaultReports []FaultReport `json:"fault_reports,omitempty"`
+	PageCount    int64         `json:"page_count,omitempty"`
+	Supplies     []Supply      `json:"supplies,omitempty"`
+	Sources      []Source      `json:"sources"`
+	OpenPorts    []int         `json:"open_ports,omitempty"`
+	CollectedAt  time.Time     `json:"collected_at"`
+	CollectError string        `json:"collect_error,omitempty"`
 	// Stages 是各采集阶段的结构化结果（旧版本数据没有这个字段）
 	Stages []StageOutcome `json:"stages,omitempty"`
 }

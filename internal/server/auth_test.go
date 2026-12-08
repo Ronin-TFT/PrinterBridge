@@ -143,3 +143,24 @@ func TestAuditKeepsLatest(t *testing.T) {
 		return nil
 	})
 }
+
+// 并发的一批登录请求在第一次失败记录之前也不能全部通过。
+func TestLoginLimiterReservesInflight(t *testing.T) {
+	l := newLoginLimiter()
+	now := time.Now()
+	for i := 0; i < limitFails; i++ {
+		if !l.Begin(now, "ip:1", "user:a") {
+			t.Fatalf("attempt %d rejected", i)
+		}
+	}
+	if l.Begin(now, "ip:1", "user:a") {
+		t.Fatal("burst beyond limit admitted")
+	}
+	for i := 0; i < limitFails; i++ {
+		l.Fail(now, "ip:1", "user:a")
+		l.End("ip:1", "user:a")
+	}
+	if l.Begin(now, "ip:1", "user:a") {
+		t.Fatal("locked key admitted")
+	}
+}

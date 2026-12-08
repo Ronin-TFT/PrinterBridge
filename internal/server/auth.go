@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -90,9 +91,37 @@ func (a *App) Setup(token, username, password string) (User, error) {
 
 // Login 校验用户名密码，成功时返回会话令牌和 CSRF 令牌。
 func (a *App) Login(username, password string) (User, string, string, error) {
+	return a.LoginCtx(context.Background(), username, password)
+}
+
+// errBusy 表示同时进行的密码校验太多。
+var errBusy = errors.New("服务器正忙，请稍后再试")
+
+// hashWait 是等待密码哈希名额的最长时间；等不到就拒绝，避免请求无限排队。
+const hashWait = 5 * time.Second
+
+// acquireHash 占用一个密码哈希名额；请求取消或等待超时时返回错误。
+func (a *App) acquireHash(ctx context.Context) (func(), error) {
+	t := time.NewTimer(hashWait)
+	defer t.Stop()
+	select {
+	case a.hashSem <- struct{}{}:
+		return func() { <-a.hashSem }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-t.C:
+		return nil, errBusy
+	}
+}
+
+// LoginCtx 同 Login；请求取消后不再排队等待校验密码。
+func (a *App) LoginCtx(ctx context.Context, username, password string) (User, string, string, error) {
 	username = normUsername(username)
-	a.hashSem <- struct{}{}
-	defer func() { <-a.hashSem }()
+	release, err := a.acquireHash(ctx)
+	if err != nil {
+		return User{}, "", "", err
+	}
+	defer release()
 	var found *User
 	_ = a.st.View(func(tx *bolt.Tx) error {
 		users, _ := listJSON[User](tx, bUsers)
@@ -155,7 +184,27 @@ func (a *App) Session(tok string) (User, Session, error) {
 	)
 	now := a.now()
 	key := sha(tok)
-	err := a.st.Update(func(tx *bolt.Tx) error {
+	// 大多数请求只需读取：先用只读事务，只有需要删除过期会话或更新最后访问时间时才写入
+	// （bbolt 的写事务即使没有修改也要同步到磁盘，并且与采集、上报的写入串行）
+	needWrite := false
+	err := a.st.View(func(tx *bolt.Tx) error {
+		if err := getJSON(tx, bSessions, key, &s); err != nil {
+			return err
+		}
+		if now.Sub(s.LastSeen) > sessionIdle || now.Sub(s.CreatedAt) > sessionMax || now.Sub(s.LastSeen) > time.Minute {
+			needWrite = true
+			return nil
+		}
+		if err := getJSON(tx, bUsers, s.UserID, &u); err != nil {
+			needWrite = true
+		}
+		return nil
+	})
+	if err != nil || !needWrite {
+		return u, s, err
+	}
+	s, u = Session{}, User{}
+	err = a.st.Update(func(tx *bolt.Tx) error {
 		if err := getJSON(tx, bSessions, key, &s); err != nil {
 			return err
 		}
@@ -187,8 +236,11 @@ func (a *App) ChangePassword(userID, current, next, keepTok string) error {
 	if err := checkPassword(next); err != nil {
 		return err
 	}
-	a.hashSem <- struct{}{}
-	defer func() { <-a.hashSem }()
+	release, err := a.acquireHash(context.Background())
+	if err != nil {
+		return err
+	}
+	defer release()
 	return a.st.Update(func(tx *bolt.Tx) error {
 		var u User
 		if err := getJSON(tx, bUsers, userID, &u); err != nil {
@@ -395,6 +447,7 @@ type loginLimiter struct {
 
 type limitEntry struct {
 	fails       int
+	inflight    int // 正在校验、尚未计入成败的尝试
 	first       time.Time
 	lockedUntil time.Time
 }
@@ -420,25 +473,81 @@ func (l *loginLimiter) Allowed(now time.Time, keys ...string) bool {
 	return true
 }
 
+// Begin 预占一次登录尝试：已锁定，或失败次数加上正在校验的次数已达上限时拒绝。
+// 这样并发的一批请求不能在第一次失败记录之前全部通过检查。成功时必须调用 End。
+func (l *loginLimiter) Begin(now time.Time, keys ...string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, k := range keys {
+		e := l.hits[k]
+		if e == nil {
+			continue
+		}
+		fails := e.fails
+		if now.Sub(e.first) > limitWindow {
+			fails = 0
+		}
+		if now.Before(e.lockedUntil) || fails+e.inflight >= limitFails {
+			return false
+		}
+	}
+	if len(l.hits) >= limitEntries {
+		l.evict(now)
+	}
+	for _, k := range keys {
+		e := l.hits[k]
+		if e == nil {
+			e = &limitEntry{first: now}
+			l.hits[k] = e
+		}
+		e.inflight++
+	}
+	return true
+}
+
+// End 结束 Begin 预占的尝试（在 Fail 或 Success 之后调用）。
+func (l *loginLimiter) End(keys ...string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, k := range keys {
+		if e := l.hits[k]; e != nil && e.inflight > 0 {
+			e.inflight--
+		}
+	}
+}
+
+// evict 删除过期的记录；仍然太多时只保留有正在进行的尝试的记录。调用方持有锁。
+func (l *loginLimiter) evict(now time.Time) {
+	for k, e := range l.hits {
+		if e.inflight == 0 && now.Sub(e.first) > limitWindow && now.After(e.lockedUntil) {
+			delete(l.hits, k)
+		}
+	}
+	if len(l.hits) >= limitEntries {
+		// 仍然太多：删除没锁定的记录（宁可放宽计数，也不无限增长）；锁定中的保留，
+		// 否则大量伪造来源就能清掉已有的锁定。锁定记录最多存在 limitLock，总数有界
+		for k, e := range l.hits {
+			if e.inflight == 0 && !now.Before(e.lockedUntil) {
+				delete(l.hits, k)
+			}
+		}
+	}
+}
+
 // Fail 记录一次失败。
 func (l *loginLimiter) Fail(now time.Time, keys ...string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if len(l.hits) >= limitEntries {
-		for k, e := range l.hits {
-			if now.Sub(e.first) > limitWindow && now.After(e.lockedUntil) {
-				delete(l.hits, k)
-			}
-		}
-		if len(l.hits) >= limitEntries {
-			l.hits = map[string]*limitEntry{} // 仍然太多：清空（宁可放宽，也不无限增长）
-		}
+		l.evict(now)
 	}
 	for _, k := range keys {
 		e := l.hits[k]
-		if e == nil || now.Sub(e.first) > limitWindow {
+		if e == nil {
 			e = &limitEntry{first: now}
 			l.hits[k] = e
+		} else if now.Sub(e.first) > limitWindow {
+			e.fails, e.first = 0, now
 		}
 		e.fails++
 		if e.fails >= limitFails {
@@ -448,11 +557,17 @@ func (l *loginLimiter) Fail(now time.Time, keys ...string) {
 	}
 }
 
-// Success 登录成功后清除用户名的失败记录。
+// Success 登录成功后清除用户名的失败记录（保留正在进行的尝试计数）。
 func (l *loginLimiter) Success(keys ...string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	for _, k := range keys {
-		delete(l.hits, k)
+		if e := l.hits[k]; e != nil {
+			if e.inflight > 0 {
+				e.fails, e.lockedUntil = 0, time.Time{}
+			} else {
+				delete(l.hits, k)
+			}
+		}
 	}
 }

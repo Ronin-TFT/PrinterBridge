@@ -6,7 +6,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 
 	"github.com/Ronin-TFT/PrinterBridge/internal/collector"
@@ -152,7 +151,7 @@ func dumpEWS(ctx context.Context, ip string, p *model.Printer, reg *profile.Regi
 	}
 	path := strings.TrimSuffix(base, ".snmprec") + ".ews.json"
 	b, _ := json.MarshalIndent(out, "", "  ")
-	if err := os.WriteFile(path, append(b, '\n'), 0o644); err != nil {
+	if err := writeOutput(path, append(b, '\n')); err != nil {
 		return err
 	}
 	fmt.Fprintf(stderr, "管理网页数据已写入 %s\n", path)

@@ -5,7 +5,7 @@
 ## 网页服务
 
 ```powershell
-# 1. 放置程序（普通用户不能修改的位置）
+# 1. 放置程序（普通用户不能修改的位置；service install 只接受 Program Files 下的程序）
 New-Item -ItemType Directory -Force "C:\Program Files\PrinterBridge"
 Copy-Item .\printerbridge.exe "C:\Program Files\PrinterBridge\"
 cd "C:\Program Files\PrinterBridge"

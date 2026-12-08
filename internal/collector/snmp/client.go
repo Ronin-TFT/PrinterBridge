@@ -42,7 +42,14 @@ func DefaultConfig() Config {
 // MaxWalkRows 限制单次遍历返回的行数，防止异常或恶意设备无限返回数据。
 const MaxWalkRows = 20000
 
-// ErrTooManyRows 表示遍历超过了 MaxWalkRows。
+// MaxValueBytes 是保留的单个字符串值的最大字节数（Printer-MIB 的文本最长 255 字节，留出余量）；
+// MaxWalkBytes 是一次遍历保留的字符串总字节数。异常或恶意的设备不能让一次采集占用大量内存。
+const (
+	MaxValueBytes = 1024
+	MaxWalkBytes  = 4 << 20
+)
+
+// ErrTooManyRows 表示遍历超过了 MaxWalkRows 或 MaxWalkBytes。
 var ErrTooManyRows = errors.New("返回的数据行数超过上限")
 
 // Client 封装一个到单台设备的 SNMP 会话。
@@ -415,7 +422,7 @@ type Types map[string]string
 func (c *Client) WalkTyped(root string, v Vars, t Types) error {
 	root = strings.TrimPrefix(root, ".")
 	cur := root
-	rows := 0
+	rows, size := 0, 0
 	bulk := c.g.Version != gosnmp.Version1
 	for {
 		var (
@@ -456,10 +463,10 @@ func (c *Client) WalkTyped(root string, v Vars, t Types) error {
 				return fmt.Errorf("SNMP 代理返回的 OID 没有递增（%s 之后是 %s）", cur, name)
 			}
 			rows++
-			if rows > MaxWalkRows {
+			size += addPDU(v, pdu)
+			if rows > MaxWalkRows || size > MaxWalkBytes {
 				return ErrTooManyRows
 			}
-			addPDU(v, pdu)
 			if t != nil {
 				if tag := snmprecTag(pdu.Type); tag != "" {
 					t[name] = tag
@@ -486,22 +493,33 @@ func snmprecTag(t gosnmp.Asn1BER) string {
 	return ""
 }
 
-func addPDU(v Vars, pdu gosnmp.SnmpPDU) {
+// addPDU 把一个值加入 v，返回保留的字节数（大约）。过长的字符串截断到 MaxValueBytes。
+func addPDU(v Vars, pdu gosnmp.SnmpPDU) int {
 	name := strings.TrimPrefix(pdu.Name, ".")
 	switch pdu.Type {
 	case gosnmp.NoSuchObject, gosnmp.NoSuchInstance, gosnmp.EndOfMibView, gosnmp.Null:
-		return
+		return 0
 	case gosnmp.OctetString, gosnmp.Opaque, gosnmp.BitString:
 		if b, ok := pdu.Value.([]byte); ok {
+			if len(b) > MaxValueBytes {
+				b = b[:MaxValueBytes]
+			}
 			v[name] = append([]byte(nil), b...)
+			return len(name) + len(b)
 		}
 	case gosnmp.ObjectIdentifier, gosnmp.IPAddress:
 		if s, ok := pdu.Value.(string); ok {
+			if len(s) > MaxValueBytes {
+				s = s[:MaxValueBytes]
+			}
 			v[name] = strings.TrimPrefix(s, ".")
+			return len(name) + len(s)
 		}
 	default:
 		v[name] = gosnmp.ToBigInt(pdu.Value).Int64()
+		return len(name) + 8
 	}
+	return 0
 }
 
 func authProto(s string) (gosnmp.SnmpV3AuthProtocol, error) {

@@ -2,12 +2,15 @@ package server
 
 import (
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
 	bolt "go.etcd.io/bbolt"
+
+	"github.com/Ronin-TFT/PrinterBridge/internal/model"
 )
 
 func (a *App) hRules(w http.ResponseWriter, r *http.Request) error {
@@ -36,6 +39,7 @@ type ruleReq struct {
 	Recovery    bool     `json:"recovery"`
 	ChannelIDs  []string `json:"channel_ids"`
 	Groups      []string `json:"groups"`
+	Faults      []string `json:"faults"` // 只用于 fault 规则；为空表示全部
 	Revision    uint64   `json:"revision"`
 }
 
@@ -81,6 +85,19 @@ func applyRule(tx *bolt.Tx, ru *Rule, req ruleReq) error {
 	} else {
 		ru.Threshold, ru.Clear = 0, 0
 	}
+	ru.Faults = nil
+	if ru.Kind == RuleFault {
+		for _, f := range model.AllFaults { // 按固定顺序保存，去重
+			if slices.Contains(req.Faults, f) {
+				ru.Faults = append(ru.Faults, f)
+			}
+		}
+		for _, f := range req.Faults {
+			if !model.ValidFault(f) {
+				return badRequest("faults", "未知的故障类型 %q", f)
+			}
+		}
+	}
 	return nil
 }
 
@@ -100,7 +117,8 @@ func reconcileRule(tx *bolt.Tx, ru Rule) error {
 			return false
 		}
 		p := printers[s.PrinterID]
-		return !ru.Enabled || p == nil || !ru.AppliesTo(p) || s.State != AlertFiring
+		return !ru.Enabled || p == nil || !ru.AppliesTo(p) || s.State != AlertFiring ||
+			(ru.Kind == RuleFault && !ru.WatchesFault(s.Subject)) // 不再关注的故障：关闭（不算恢复）
 	})
 }
 
@@ -109,8 +127,8 @@ func (a *App) hCreateRule(w http.ResponseWriter, r *http.Request) error {
 	if err := decode(r, &req); err != nil {
 		return err
 	}
-	if req.Kind != RuleSupplyLow && req.Kind != RuleOffline {
-		return badRequest("kind", "规则类型应为 supply_low 或 offline")
+	if req.Kind != RuleSupplyLow && req.Kind != RuleOffline && req.Kind != RuleFault {
+		return badRequest("kind", "规则类型应为 supply_low、offline 或 fault")
 	}
 	ru := Rule{ID: newID("r"), Kind: req.Kind, Revision: 1}
 	actor := actorOf(who(r))

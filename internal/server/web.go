@@ -4,7 +4,9 @@ import (
 	"embed"
 	"io"
 	"io/fs"
+	"net"
 	"net/http"
+	"strings"
 )
 
 //go:embed static
@@ -153,6 +155,36 @@ func (a *App) Handler() http.Handler {
 	return a.secure(mux)
 }
 
+// checkHost 只在测试中关闭（httptest 请求的 Host 是 example.com）。
+var checkHost = true
+
+// hostAllowed 判断请求的 Host 是否可接受。监听地址是回环地址时只接受回环 IP、localhost 和 *.localhost；
+// 其他监听地址不限制（局域网访问可能用任意名称，HTTPS 下 DNS 重绑定会遇到证书错误）。
+func (a *App) hostAllowed(host string) bool {
+	if !checkHost {
+		return true
+	}
+	lh, _, err := net.SplitHostPort(a.cfg.Server.Listen)
+	if err != nil {
+		return true
+	}
+	if ip := net.ParseIP(lh); ip == nil || !ip.IsLoopback() {
+		if lh != "localhost" {
+			return true
+		}
+	}
+	h := host
+	if hh, _, err := net.SplitHostPort(host); err == nil {
+		h = hh
+	}
+	h = strings.ToLower(strings.TrimSuffix(strings.Trim(h, "[]"), "."))
+	if h == "localhost" || strings.HasSuffix(h, ".localhost") {
+		return true
+	}
+	ip := net.ParseIP(h)
+	return ip != nil && ip.IsLoopback()
+}
+
 // secure 添加安全响应头：只允许加载本站资源，禁止被嵌入其他页面。
 func (a *App) secure(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -164,6 +196,11 @@ func (a *App) secure(h http.Handler) http.Handler {
 		hd.Set("Referrer-Policy", "no-referrer")
 		if a.cfg.TLS() {
 			hd.Set("Strict-Transport-Security", "max-age=31536000")
+		}
+		if !a.hostAllowed(r.Host) {
+			// 只监听本机时，Host 必须是本机地址：防止 DNS 重绑定让外部网页把请求发到本机服务
+			writeErr(w, &apiError{Status: 421, Code: "host", Message: "请用 127.0.0.1 或 localhost 访问"})
+			return
 		}
 		h.ServeHTTP(w, r)
 	})

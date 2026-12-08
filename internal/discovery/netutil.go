@@ -30,11 +30,23 @@ func ParsePrefixes(list []string) ([]netip.Prefix, error) {
 	return out, nil
 }
 
+// MaxPrefixes 是一次扫描最多指定的网段数。
+const MaxPrefixes = 4096
+
 // Hosts 展开网段内的可用主机地址（IPv4；/31、/32 保留全部地址，其他去掉网络号和广播地址）。
 func Hosts(prefixes []netip.Prefix) ([]netip.Addr, error) {
+	if len(prefixes) > MaxPrefixes {
+		return nil, fmt.Errorf("网段太多（最多 %d 个）", MaxPrefixes)
+	}
 	seen := map[netip.Addr]bool{}
+	donePfx := map[netip.Prefix]bool{}
 	var out []netip.Addr
 	for _, p := range prefixes {
+		// 重复的网段只展开一次：否则大量重复的 /16 不会触发 MaxHosts，却要做数十亿次查表
+		if p = p.Masked(); donePfx[p] {
+			continue
+		}
+		donePfx[p] = true
 		if !p.Addr().Is4() {
 			return nil, fmt.Errorf("暂不支持扫描 IPv6 网段：%s", p)
 		}

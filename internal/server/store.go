@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/binary"
 	"encoding/hex"
@@ -249,6 +250,15 @@ func historyBucket(tx *bolt.Tx, printerID, slotID string, create bool) (*bolt.Bu
 	return p.CreateBucketIfNotExists([]byte(slotID))
 }
 
+// deleteSlotHistory 删除一个耗材位置的历史（位置被 PruneSlots 删除时）。
+func deleteSlotHistory(tx *bolt.Tx, printerID, slotID string) error {
+	p := tx.Bucket(bHistory).Bucket([]byte(printerID))
+	if p == nil || p.Bucket([]byte(slotID)) == nil {
+		return nil
+	}
+	return p.DeleteBucket([]byte(slotID))
+}
+
 func addHistory(tx *bolt.Tx, printerID, slotID string, pt HistoryPoint) error {
 	b, err := historyBucket(tx, printerID, slotID, true)
 	if err != nil {
@@ -284,6 +294,53 @@ func (s *Store) History(printerID, slotID string, from, to time.Time, maxPoints 
 		return nil
 	})
 	return smp.result(), err
+}
+
+// EachHistory 按时间顺序分批读取某个耗材位置在 [from, to] 内的读数，每批最多 batch 个，
+// 每批用单独的只读事务，内存只与 batch 有关。fn 返回错误或 ctx 取消时停止。
+func (s *Store) EachHistory(ctx context.Context, printerID, slotID string, from, to time.Time, batch int, fn func([]HistoryPoint) error) error {
+	end := to.UnixNano()
+	seek := timeKey(from, "")
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		var pts []HistoryPoint
+		var next []byte
+		err := s.View(func(tx *bolt.Tx) error {
+			b, _ := historyBucket(tx, printerID, slotID, false)
+			if b == nil {
+				return nil
+			}
+			c := b.Cursor()
+			for k, v := c.Seek(seek); k != nil; k, v = c.Next() {
+				if keyTime(k).UnixNano() > end {
+					return nil
+				}
+				if len(pts) == batch {
+					next = append([]byte(nil), k...)
+					return nil
+				}
+				var p HistoryPoint
+				if json.Unmarshal(v, &p) == nil {
+					pts = append(pts, p)
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+		if len(pts) > 0 {
+			if err := fn(pts); err != nil {
+				return err
+			}
+		}
+		if next == nil {
+			return nil
+		}
+		seek = next
+	}
 }
 
 // historySampler 按时间顺序接收读数，把 [from, to] 等分成 max 段，每段保留余量最低的点

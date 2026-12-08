@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"net/http"
 	"net/netip"
 	"sort"
@@ -239,18 +240,22 @@ func (a *App) hPrinter(w http.ResponseWriter, r *http.Request) error {
 		if p.Archived {
 			return ErrNotFound
 		}
-		firing := firingByPrinter(tx)
-		v = viewPrinter(p, firing[p.ID], lowThreshold(tx)(&p), a.now(), expiryFromTx(tx))
-		if m, err := loadMaint(tx); err == nil {
-			v.InMaintenance = m.covers(&p, a.now())
-		}
-		slots = p.Slots
+		// 告警状态只读一遍：同时得到这台打印机正在告警的数量和未恢复的告警
+		firing := 0
 		states, _ := listJSON[AlertState](tx, bAlerts)
 		for _, s := range states {
 			if s.PrinterID == id && s.State != AlertNormal {
 				alerts = append(alerts, s)
+				if s.State == AlertFiring {
+					firing++
+				}
 			}
 		}
+		v = viewPrinter(p, firing, lowThreshold(tx)(&p), a.now(), expiryFromTx(tx))
+		if m, err := loadMaint(tx); err == nil {
+			v.InMaintenance = m.covers(&p, a.now())
+		}
+		slots = p.Slots
 		return nil
 	})
 	if err != nil {
@@ -420,17 +425,43 @@ func deleteAlertStates(tx *bolt.Tx, match func(AlertState) bool) error {
 	if err != nil {
 		return err
 	}
+	// 先删状态、收集告警，再一次性取消待发通知（只遍历一次待发送的通知）
+	eps := map[string]bool{}
 	for _, s := range states {
 		if match(s) {
 			if err := del(tx, bAlerts, s.Key); err != nil {
 				return err
 			}
-			if err := cancelEpisode(tx, s.EpisodeID); err != nil {
-				return err
+			if s.EpisodeID != "" {
+				eps[s.EpisodeID] = true
 			}
 		}
 	}
-	return nil
+	return cancelEpisodes(tx, eps)
+}
+
+// deleteAlertStatesPrefix 删除键以 prefix 开头的告警状态（如某条规则在某台打印机上的全部告警），
+// 只按前缀查找，不读取全部告警状态。
+func deleteAlertStatesPrefix(tx *bolt.Tx, prefix string) error {
+	var keys []string
+	eps := map[string]bool{}
+	c := tx.Bucket(bAlerts).Cursor()
+	for k, v := c.Seek([]byte(prefix)); k != nil && bytes.HasPrefix(k, []byte(prefix)); k, v = c.Next() {
+		var st AlertState
+		if jsonUnmarshal(v, &st) == nil && st.EpisodeID != "" {
+			eps[st.EpisodeID] = true
+		}
+		keys = append(keys, string(k))
+	}
+	if len(keys) == 0 {
+		return nil
+	}
+	for _, k := range keys {
+		if err := del(tx, bAlerts, k); err != nil {
+			return err
+		}
+	}
+	return cancelEpisodes(tx, eps)
 }
 
 // hAcceptIdentity：管理员确认该地址上已换成另一台打印机，清空旧数据和历史，下次采集重新开始。

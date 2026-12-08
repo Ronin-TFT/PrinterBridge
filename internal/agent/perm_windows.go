@@ -12,14 +12,19 @@ import (
 )
 
 // keySDDL：受保护的访问控制列表（不继承上级目录的权限），只允许 SYSTEM 和 Administrators 访问。
-const keySDDL = "D:P(A;;FA;;;SY)(A;;FA;;;BA)"
+// 所有者设为 Administrators：普通用户预先创建的目录或文件，所有者仍保留隐含的修改权限（WRITE_DAC），
+// 只换访问控制列表不够。
+const keySDDL = "O:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)"
 
 // dirSDDL：状态目录同样只允许 SYSTEM 和 Administrators，并由其中新建的文件继承
 // （密钥先写入临时文件再改名，改名前也不会被其他用户读取）。
-const dirSDDL = "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"
+const dirSDDL = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"
 
 // protectDir 设置状态目录的访问控制。
 func protectDir(path string) error { return setDACL(path, dirSDDL) }
+
+// checkDirOwner 在 Windows 上不检查：protectDir 会把所有者改为 Administrators。
+func checkDirOwner(string, os.FileInfo) error { return nil }
 
 // protectKey 把密钥文件的访问控制设为只允许 SYSTEM 和 Administrators。
 func protectKey(path string) error { return setDACL(path, keySDDL) }
@@ -33,8 +38,13 @@ func setDACL(path, sddl string) error {
 	if err != nil {
 		return err
 	}
+	owner, _, err := sd.Owner()
+	if err != nil {
+		return err
+	}
 	return windows.SetNamedSecurityInfo(path, windows.SE_FILE_OBJECT,
-		windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, dacl, nil)
+		windows.OWNER_SECURITY_INFORMATION|windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION,
+		owner, nil, dacl, nil)
 }
 
 // checkKey 启动时检查密钥文件的访问控制：必须有受保护的访问控制列表，且只允许 SYSTEM 和 Administrators。

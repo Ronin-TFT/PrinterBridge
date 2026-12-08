@@ -162,6 +162,16 @@ type Response struct {
 // ErrShort 表示消息被截断。
 var ErrShort = errors.New("IPP 响应不完整")
 
+// ErrLimit 表示响应中的属性组或值超过上限（异常或恶意的响应）。
+var ErrLimit = errors.New("IPP 响应过大")
+
+// 解析上限：防止很小的响应（每个分隔标记 1 字节、每个空名称值 5 字节）放大成大量内存分配。
+const (
+	maxPrinterGroups = 1024  // CUPS-Get-Printers 最多返回的打印机组
+	maxValues        = 65536 // 全部属性值总数
+	maxValuesPerAttr = 1024  // 单个属性的值数
+)
+
 // Decode 解析 IPP 响应（只关心操作和打印机属性组）。
 func Decode(r io.Reader) (*Response, error) {
 	data, err := io.ReadAll(io.LimitReader(r, 4<<20))
@@ -179,6 +189,7 @@ func Decode(r io.Reader) (*Response, error) {
 	}
 	var group, cur Attributes
 	lastName := ""
+	values := 0
 	i := 8
 	for i < len(data) {
 		tag := data[i]
@@ -193,6 +204,14 @@ func Decode(r io.Reader) (*Response, error) {
 				group = resp.Operation
 			case TagPrinter:
 				group = resp.Printer
+				// 空的组不保留（上一个组没有属性时复用它），避免连续的分隔标记各分配一个组
+				if n := len(resp.Printers); n > 0 && len(resp.Printers[n-1]) == 0 {
+					cur = resp.Printers[n-1]
+					break
+				}
+				if len(resp.Printers) >= maxPrinterGroups {
+					return nil, ErrLimit
+				}
 				cur = Attributes{}
 				resp.Printers = append(resp.Printers, cur)
 			default:
@@ -227,6 +246,15 @@ func Decode(r io.Reader) (*Response, error) {
 		}
 		if group == nil {
 			continue
+		}
+		values++
+		// 单个属性的值数按当前打印机组计算（合并后的 Printer 汇总了 CUPS 的全部队列）
+		per := group[name]
+		if cur != nil {
+			per = cur[name]
+		}
+		if values > maxValues || len(per) >= maxValuesPerAttr {
+			return nil, ErrLimit
 		}
 		v := decodeValue(tag, raw)
 		group[name] = append(group[name], v)

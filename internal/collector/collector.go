@@ -27,10 +27,13 @@ type IPPEndpoint struct {
 
 // Options 是采集参数。
 type Options struct {
-	SNMP        snmp.Config
-	IPPTimeout  time.Duration
-	IPPPort     int
-	DisableIPP  bool
+	SNMP       snmp.Config
+	IPPTimeout time.Duration
+	IPPPort    int
+	DisableIPP bool
+	// RefreshIPP 要求即使 SNMP 已读全耗材也读取一次 IPP：之前由 IPP 报告的故障（如卡纸）
+	// 还没被 IPP 确认解除时，需要 IPP 的新状态才能判断
+	RefreshIPP  bool
 	DisableSNMP bool
 	// DisableEWS 关闭管理网页兜底读取（只有品牌规则启用了 ews 且型号匹配时才会读取）
 	DisableEWS bool
@@ -159,7 +162,7 @@ func Collect(ctx context.Context, ip string, o Options) (*model.Printer, error) 
 	snmpUsed := result != nil
 
 	snmpPrefers := prof != nil && prof.PreferIPPSupplies
-	if !o.DisableIPP && ctx.Err() == nil && (result == nil || NeedIPP(result.Supplies) || snmpPrefers) {
+	if !o.DisableIPP && ctx.Err() == nil && (result == nil || NeedIPP(result.Supplies) || snmpPrefers || o.RefreshIPP) {
 		r, err := getIPP(ctx, ip, o)
 		ippStage.TLS = r.tls
 		if err == nil {
@@ -658,6 +661,12 @@ func Merge(base, extra *model.Printer) *model.Printer {
 			base.RawAlerts = append(base.RawAlerts, a)
 			rawSeen[a] = true
 		}
+	}
+	for _, f := range extra.Faults {
+		base.AddFault(f)
+	}
+	for _, r := range extra.FaultReports {
+		base.AddFaultReport(r.Source, r.Faults)
 	}
 	for _, s := range extra.Sources {
 		base.AddSource(s)

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	bolt "go.etcd.io/bbolt"
 )
@@ -54,7 +55,32 @@ func (a *App) hExportPrinters(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// maxExportTime 是一次历史导出的最长时间（每批数据写出后延长写入期限，但不超过它）。
+const maxExportTime = 30 * time.Minute
+
 func (a *App) hExportHistory(w http.ResponseWriter, r *http.Request) error {
+	// 每个登录用户或令牌同时只能有一个导出；令牌的导出总数另有上限，
+	// 管理员登录的导出不占这个名额（几个慢速读取的令牌不能挡住管理员）
+	p := who(r)
+	key := ""
+	switch {
+	case p != nil && p.user != nil:
+		key = "user:" + p.user.ID
+	case p != nil && p.api != nil:
+		key = "token:" + p.api.ID
+	}
+	if _, busy := a.exportsBy.LoadOrStore(key, true); busy {
+		return &apiError{Status: 429, Code: "busy", Message: "你已有一个导出正在进行，请等它完成"}
+	}
+	defer a.exportsBy.Delete(key)
+	if p == nil || p.user == nil {
+		select {
+		case a.exports <- struct{}{}:
+			defer func() { <-a.exports }()
+		default:
+			return &apiError{Status: 429, Code: "busy", Message: "正在进行的导出太多，请稍后再试"}
+		}
+	}
 	days := parseDays(r, 30, 365)
 	to := a.now()
 	from := to.AddDate(0, 0, -days)
@@ -68,22 +94,37 @@ func (a *App) hExportHistory(w http.ResponseWriter, r *http.Request) error {
 	}
 	only := r.URL.Query().Get("printer")
 	cw := csvWriter(w, "supply-history-"+a.now().Format("20060102")+".csv")
+	// 服务器的写入超时是 60 秒；大的导出每写出一批就延长期限，总时长不超过 maxExportTime
+	rc, deadline := http.NewResponseController(w), time.Now().Add(maxExportTime)
 	_ = cw.Write([]string{"IP", "打印机", "耗材", "时间", "余量%", "第几次更换"})
 	for _, p := range recs {
 		if p.Archived || (only != "" && p.ID != only) {
 			continue
 		}
 		for _, sl := range p.Slots {
-			pts, err := a.st.History(p.ID, sl.ID, from, to, 0)
-			if err != nil {
-				return err
-			}
-			for _, pt := range pts {
-				pct := ""
-				if pt.Percent >= 0 {
-					pct = strconv.Itoa(pt.Percent)
+			// 分批读取、边读边写；客户端断开（写入失败）或请求取消时停止
+			err := a.st.EachHistory(r.Context(), p.ID, sl.ID, from, to, 1000, func(pts []HistoryPoint) error {
+				for _, pt := range pts {
+					pct := ""
+					if pt.Percent >= 0 {
+						pct = strconv.Itoa(pt.Percent)
+					}
+					if err := cw.Write([]string{p.Address, csvCell(p.Name()), csvCell(sl.Name), pt.T.Local().Format("2006-01-02 15:04"), pct, strconv.Itoa(pt.Generation)}); err != nil {
+						return err
+					}
 				}
-				_ = cw.Write([]string{p.Address, csvCell(p.Name()), csvCell(sl.Name), pt.T.Local().Format("2006-01-02 15:04"), pct, strconv.Itoa(pt.Generation)})
+				cw.Flush()
+				if err := cw.Error(); err != nil {
+					return err
+				}
+				if next := time.Now().Add(time.Minute); next.Before(deadline) {
+					_ = rc.SetWriteDeadline(next)
+				}
+				return nil
+			})
+			if err != nil {
+				a.log.Warn("导出历史中断", "err", err)
+				return nil // 响应已经开始写出，无法再返回错误页面
 			}
 		}
 	}
